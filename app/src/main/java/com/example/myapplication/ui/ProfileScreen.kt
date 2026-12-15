@@ -1,5 +1,8 @@
 package com.example.myapplication.ui
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,6 +59,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.example.myapplication.data.OcrProcessor
 import com.example.myapplication.data.network.ProfilePictureUploader
@@ -64,7 +69,9 @@ import com.example.myapplication.data.network.repository.ProfileRepository
 import com.example.myapplication.data.network.repository.SessionManager
 import com.example.myapplication.ui.theme.AppTheme
 import com.example.myapplication.ui.theme.LocalAppPalette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -82,10 +89,27 @@ fun resolveAvatarUrl(path: String?): String? {
     return "$hostRoot/$cleanPath"
 }
 
+private fun createProfileTempImageUri(context: Context): Uri {
+    return try {
+        val tempFile = File.createTempFile("camera_avatar_", ".jpg", context.cacheDir).apply {
+            createNewFile()
+            deleteOnExit()
+        }
+        FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            tempFile
+        )
+    } catch (_: Exception) {
+        Uri.EMPTY
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
-    currentTheme: String = "Dark Cyan",
+    currentTheme: String = "Midnight Cyber",
+    onThemeChange: (String) -> Unit = {},
     onNavigateToPersonalInfo: () -> Unit = {},
     onNavigateToSavedArticles: () -> Unit = {},
     onNavigateToHistory: () -> Unit = {},
@@ -130,6 +154,10 @@ fun ProfileScreen(
     var isLoading by remember { mutableStateOf(false) }
     var isUploadingImage by remember { mutableStateOf(false) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showAvatarActionDialog by remember { mutableStateOf(false) }
+    var showAvatarPreviewModal by remember { mutableStateOf(false) }
+
+    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     val allInterests = listOf("SCIENCE", "TECHNOLOGY", "HEALTH", "CURRENT AFFAIRS")
     var selectedInterests by remember { mutableStateOf(setOf("SCIENCE", "TECHNOLOGY", "HEALTH")) }
@@ -181,60 +209,105 @@ fun ProfileScreen(
         }
     }
 
+    fun processAndUploadImage(sourceUri: Uri) {
+        val validation = OcrProcessor.validateImageUri(context, sourceUri)
+        if (validation.isValid) {
+            isUploadingImage = true
+            Toast.makeText(context, "Updating profile picture...", Toast.LENGTH_SHORT).show()
+            coroutineScope.launch {
+                try {
+                    val destFile = withContext(Dispatchers.IO) {
+                        val target = File(context.filesDir, "truthlens_profile_avatar.jpg")
+                        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                            target.outputStream().use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        target
+                    }
+                    profileImageUri = Uri.fromFile(destFile)
+
+                    ProfilePictureUploader.uploadProfilePicture(
+                        context,
+                        sourceUri,
+                        currentUserId,
+                        userEmail,
+                        object : ProfilePictureUploader.UploadCallback {
+                            override fun onProgress(progressPercent: Int) {}
+                            override fun onSuccess(serverUrl: String) {
+                                val resolvedUrl = resolveAvatarUrl(serverUrl) ?: serverUrl
+                                profileImageUri = Uri.parse(resolvedUrl)
+                                sessionManager.updateProfile(null, null, resolvedUrl)
+                                isUploadingImage = false
+                                Toast.makeText(context, "Profile picture updated successfully!", Toast.LENGTH_SHORT).show()
+                            }
+                            override fun onError(errorMessage: String) {
+                                isUploadingImage = false
+                                Toast.makeText(context, "Saved locally (${errorMessage})", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+                } catch (e: Exception) {
+                    isUploadingImage = false
+                    Toast.makeText(context, "Could not process selected image: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        } else {
+            Toast.makeText(context, validation.errorMessage, Toast.LENGTH_LONG).show()
+        }
+    }
+
     // Gallery Photo Picker Launcher
     val galleryLauncher = if (!isPreview) {
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent()
         ) { sourceUri: Uri? ->
             if (sourceUri != null) {
-                val validation = OcrProcessor.validateImageUri(context, sourceUri)
-                if (validation.isValid) {
-                    isUploadingImage = true
-                    Toast.makeText(context, "Uploading profile picture to server...", Toast.LENGTH_SHORT).show()
-                    coroutineScope.launch {
-                        try {
-                            val destFile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                val target = File(context.filesDir, "truthlens_profile_avatar.jpg")
-                                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                                    target.outputStream().use { output ->
-                                        input.copyTo(output)
-                                    }
-                                }
-                                target
-                            }
-                            profileImageUri = Uri.fromFile(destFile)
-
-                            ProfilePictureUploader.uploadProfilePicture(
-                                context,
-                                sourceUri,
-                                currentUserId,
-                                userEmail,
-                                object : ProfilePictureUploader.UploadCallback {
-                                    override fun onProgress(progressPercent: Int) {}
-                                    override fun onSuccess(serverUrl: String) {
-                                        val resolvedUrl = resolveAvatarUrl(serverUrl) ?: serverUrl
-                                        profileImageUri = Uri.parse(resolvedUrl)
-                                        sessionManager.updateProfile(null, null, resolvedUrl)
-                                        isUploadingImage = false
-                                        Toast.makeText(context, "Profile picture uploaded successfully!", Toast.LENGTH_SHORT).show()
-                                    }
-                                    override fun onError(errorMessage: String) {
-                                        isUploadingImage = false
-                                        Toast.makeText(context, "Server upload error: $errorMessage", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            )
-                        } catch (e: Exception) {
-                            isUploadingImage = false
-                            Toast.makeText(context, "Could not process selected image: ${e.message}", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                } else {
-                    Toast.makeText(context, validation.errorMessage, Toast.LENGTH_LONG).show()
-                }
+                processAndUploadImage(sourceUri)
             }
         }
     } else null
+
+    // Camera Launcher
+    val cameraLauncher = if (!isPreview) {
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.TakePicture()
+        ) { success ->
+            if (success && tempCameraUri != null && tempCameraUri != Uri.EMPTY) {
+                processAndUploadImage(tempCameraUri!!)
+            }
+        }
+    } else null
+
+    val cameraPermissionLauncher = if (!isPreview) {
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) { isGranted ->
+            if (isGranted) {
+                val cameraUri = createProfileTempImageUri(context)
+                if (cameraUri != Uri.EMPTY) {
+                    tempCameraUri = cameraUri
+                    cameraLauncher?.launch(cameraUri)
+                }
+            } else {
+                Toast.makeText(context, "Camera permission is required to take a photo.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    } else null
+
+    fun launchCamera() {
+        if (isPreview) return
+        val permissionCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
+        if (permissionCheck == PackageManager.PERMISSION_GRANTED) {
+            val cameraUri = createProfileTempImageUri(context)
+            if (cameraUri != Uri.EMPTY) {
+                tempCameraUri = cameraUri
+                cameraLauncher?.launch(cameraUri)
+            }
+        } else {
+            cameraPermissionLauncher?.launch(Manifest.permission.CAMERA)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -327,7 +400,7 @@ fun ProfileScreen(
                                 shadowElevation = 12.dp,
                                 modifier = Modifier
                                     .size(92.dp)
-                                    .clickable { galleryLauncher?.launch("image/*") }
+                                    .clickable { showAvatarActionDialog = true }
                             ) {
                                 if (isUploadingImage) {
                                     Box(
@@ -383,7 +456,7 @@ fun ProfileScreen(
                                 border = BorderStroke(1.5.dp, Color.White),
                                 modifier = Modifier
                                     .size(28.dp)
-                                    .clickable { galleryLauncher?.launch("image/*") }
+                                    .clickable { showAvatarActionDialog = true }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(text = "📷", fontSize = 13.sp)
@@ -614,15 +687,7 @@ fun ProfileScreen(
                                 HorizontalDivider(color = palette.divider)
                                 AccountOptionRow(iconEmoji = "⏱️", title = "Search History", onClick = onNavigateToHistory)
                                 HorizontalDivider(color = palette.divider)
-                                AccountOptionRow(
-                                    iconEmoji = "🌐",
-                                    title = "Language Preferences ($selectedLanguage)",
-                                    onClick = { showLanguageDialog = true }
-                                )
-                                HorizontalDivider(color = palette.divider)
                                 AccountOptionRow(iconEmoji = "🔒", title = "Privacy & Security", onClick = onNavigateToPrivacySecurity)
-                                HorizontalDivider(color = palette.divider)
-                                AccountOptionRow(iconEmoji = "⚙️", title = "Settings", onClick = onNavigateToSettings)
                                 HorizontalDivider(color = palette.divider)
                                 AccountOptionRow(iconEmoji = "🎧", title = "Help & Support", onClick = onNavigateToHelpSupport)
                             }
@@ -661,12 +726,51 @@ fun ProfileScreen(
                 item { Spacer(modifier = Modifier.height(20.dp)) }
             }
 
-            // 7. Fixed Bottom Navigation Bar (Profile Tab Active - Index 4)
+            // 7. Fixed Bottom Navigation Bar (Profile Tab Active - Index 3)
             TruthLensBottomNavBar(
-                selectedTabIndex = 4,
+                selectedTabIndex = 3,
                 onTabSelected = onTabSelected
             )
         }
+    }
+
+    // Profile Picture Action Dialog (5 Stacked Full-Width Buttons)
+    if (showAvatarActionDialog) {
+        ProfilePictureActionDialog(
+            onDismiss = { showAvatarActionDialog = false },
+            onViewPicture = {
+                showAvatarActionDialog = false
+                showAvatarPreviewModal = true
+            },
+            onTakePhoto = {
+                showAvatarActionDialog = false
+                launchCamera()
+            },
+            onChooseFromGallery = {
+                showAvatarActionDialog = false
+                galleryLauncher?.launch("image/*")
+            },
+            onRemovePhoto = {
+                showAvatarActionDialog = false
+                try {
+                    val localFile = File(context.filesDir, "truthlens_profile_avatar.jpg")
+                    if (localFile.exists()) localFile.delete()
+                } catch (_: Exception) {}
+                profileImageUri = null
+                sessionManager.updateProfile(null, null, "")
+                ProfilePictureUploader.saveSavedProfilePicture(context, "")
+                Toast.makeText(context, "Profile photo removed.", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    // View Profile Picture Modal
+    if (showAvatarPreviewModal) {
+        ViewProfilePictureModal(
+            profileImageUri = profileImageUri,
+            userName = userName,
+            onDismiss = { showAvatarPreviewModal = false }
+        )
     }
 
     // Edit Profile Modal Dialog
@@ -718,6 +822,276 @@ fun ProfileScreen(
             },
             onDismiss = { showLanguageDialog = false }
         )
+    }
+}
+
+@Composable
+fun ProfilePictureActionDialog(
+    onDismiss: () -> Unit,
+    onViewPicture: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onChooseFromGallery: () -> Unit,
+    onRemovePhoto: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Top Icon: Circular soft-teal badge with camera icon
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0x2600E5FF),
+                    border = BorderStroke(1.dp, Color(0x4D00E5FF)),
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(text = "📷", fontSize = 22.sp)
+                    }
+                }
+
+                // Title & Subtitle
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Profile Picture",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Choose an action for your profile picture.",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // 1. View Profile Picture
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF4E9A9E),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clickable { onViewPicture() }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Text(text = "👁️  ", fontSize = 15.sp)
+                        Text(
+                            text = "View Profile Picture",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // 2. Take Photo (Camera)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFDCF0F2),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clickable { onTakePhoto() }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Text(text = "📷  ", fontSize = 15.sp)
+                        Text(
+                            text = "Take Photo",
+                            color = Color(0xFF0F766E),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // 3. Choose from Gallery
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFDCF0F2),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clickable { onChooseFromGallery() }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Text(text = "🖼️  ", fontSize = 15.sp)
+                        Text(
+                            text = "Choose from Gallery",
+                            color = Color(0xFF0F766E),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // 4. Remove Photo
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFFCE8E8),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clickable { onRemovePhoto() }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Text(text = "🗑️  ", fontSize = 15.sp)
+                        Text(
+                            text = "Remove Photo",
+                            color = Color(0xFFDC2626),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // 5. Cancel
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFF5F7F7),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clickable { onDismiss() }
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            color = Color(0xFF475569),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ViewProfilePictureModal(
+    profileImageUri: Uri?,
+    userName: String,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Profile Picture Preview",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0x261E293B),
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clickable { onDismiss() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = "✕", color = Color.White, fontSize = 14.sp)
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Unspecified,
+                    border = BorderStroke(2.dp, CyanAccent),
+                    shadowElevation = 16.dp,
+                    modifier = Modifier.size(200.dp)
+                ) {
+                    if (profileImageUri != null) {
+                        AsyncImage(
+                            model = profileImageUri,
+                            contentDescription = "Profile Picture Preview",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(PurpleCardStart, PurpleCardEnd)
+                                    )
+                                )
+                        ) {
+                            Text(
+                                text = if (userName.trim().isNotEmpty()) {
+                                    userName.trim().split(" ")
+                                        .filter { it.isNotEmpty() }
+                                        .let { if (it.size >= 2) "${it[0].take(1)}${it[1].take(1)}".uppercase() else it[0].take(2).uppercase() }
+                                } else "TL",
+                                color = Color.White,
+                                fontSize = 54.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Close Preview", color = DarkNavyStart, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 

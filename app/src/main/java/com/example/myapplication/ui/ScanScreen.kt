@@ -117,23 +117,6 @@ fun ScanScreen(
                                 fontSize = 12.sp
                             )
                         }
-
-                        // History Refresh Icon Button
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = palette.surfaceBtn,
-                            border = BorderStroke(1.dp, palette.cardBorder),
-                            modifier = Modifier.size(42.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(10.dp)
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawHistoryIcon(color = textSecondary, strokeWidth = 3f)
-                                }
-                            }
-                        }
                     }
                 }
 

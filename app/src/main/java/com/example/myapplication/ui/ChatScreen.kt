@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,6 +63,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.myapplication.R
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -252,7 +256,7 @@ fun ChatScreen(
         messages.clear()
         messages.add(
             ChatMessage(
-                text = "Fresh conversation started. What news item or claim would you like to verify?",
+                text = "Fresh conversation started. How can I help you today?",
                 isUser = false
             )
         )
@@ -448,7 +452,19 @@ fun ChatScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_cute_robot_avatar),
+                                contentDescription = "TruthLens AI Assistant Avatar",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .border(1.5.dp, palette.accent, CircleShape)
+                            )
+
+                            Spacer(modifier = Modifier.width(10.dp))
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -674,16 +690,15 @@ fun ChatScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(vertical = 4.dp)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_cute_robot_avatar),
+                                contentDescription = "TruthLens AI Robot Avatar",
+                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF0F172A))
-                                    .border(1.dp, CyanAccent, CircleShape)
-                            ) {
-                                Text(text = "✨", fontSize = 14.sp)
-                            }
+                                    .border(1.dp, palette.accent, CircleShape)
+                            )
 
                             Spacer(modifier = Modifier.width(10.dp))
 
@@ -1339,15 +1354,27 @@ fun ChatMessageBubble(message: ChatMessage) {
                 verticalAlignment = Alignment.Top,
                 modifier = Modifier.fillMaxWidth(0.95f)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(avatarBgColor)
-                        .border(1.dp, avatarBorderColor, CircleShape)
-                ) {
-                    Text(text = if (message.isError) "⚠️" else "✨", fontSize = 14.sp)
+                if (message.isError) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(avatarBgColor)
+                            .border(1.dp, avatarBorderColor, CircleShape)
+                    ) {
+                        Text(text = "⚠️", fontSize = 14.sp)
+                    }
+                } else {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_cute_robot_avatar),
+                        contentDescription = "TruthLens AI Robot Avatar",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, avatarBorderColor, CircleShape)
+                    )
                 }
 
                 Spacer(modifier = Modifier.width(10.dp))

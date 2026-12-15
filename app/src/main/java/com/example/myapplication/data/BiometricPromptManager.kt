@@ -55,7 +55,7 @@ class BiometricPromptManager(private val activity: FragmentActivity) {
             isPromptActiveNow: Boolean,
             isAuthFlowScreen: Boolean
         ): Boolean {
-            if (!biometricEnabled || !isLoggedIn || isPromptActiveNow || isAuthFlowScreen) {
+            if (!isLoggedIn || isPromptActiveNow || isAuthFlowScreen || timeoutStr == "Off") {
                 return false
             }
             val timeoutMillis = computeAutoLockTimeoutMillis(timeoutStr)

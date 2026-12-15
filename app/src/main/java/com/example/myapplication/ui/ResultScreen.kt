@@ -69,13 +69,19 @@ fun ResultScreen(
 
     val effectiveScore = analysisResult?.trustScore ?: if (resultTypeState == 0) 24 else 74
     val rawVerdict = analysisResult?.verdict ?: ""
-    val isInsufficient = analysisResult?.isInsufficientEvidence == true ||
+    val resolvedKind = analysisResult?.resolveVerdictKind()
+    val isAiGenerated = resolvedKind == com.example.myapplication.data.network.model.ResolvedVerdictKind.SYNTHETIC_MEDIA ||
+        analysisResult?.isSyntheticMedia() == true ||
+        rawVerdict.contains("AI-Generated", ignoreCase = true) ||
+        rawVerdict.contains("Synthetic", ignoreCase = true)
+    val isInsufficient = !isAiGenerated && (
+        resolvedKind == com.example.myapplication.data.network.model.ResolvedVerdictKind.INSUFFICIENT ||
+        analysisResult?.isInsufficientEvidence == true ||
         analysisResult?.trustScore == null ||
         rawVerdict.contains("Further", ignoreCase = true) ||
         rawVerdict.contains("Unverified", ignoreCase = true) ||
         rawVerdict.contains("Insufficient", ignoreCase = true)
-
-    val isAiGenerated = !isInsufficient && (rawVerdict.contains("AI-Generated", ignoreCase = true) || rawVerdict.contains("Synthetic", ignoreCase = true))
+    )
 
     val isFalse = if (analysisResult != null) {
         !isInsufficient && !isAiGenerated && (rawVerdict.contains("False", ignoreCase = true) || rawVerdict.contains("Fake", ignoreCase = true) || rawVerdict.contains("Manipulated", ignoreCase = true) || (rawVerdict.isBlank() && effectiveScore <= 35))
@@ -886,7 +892,7 @@ fun ResultScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = analysisResult?.summary?.ifEmpty { null }
+                            text = analysisResult?.resolvedOriginalExplanation()?.ifEmpty { null }
                                 ?: if (isMisleading)
                                     "Automated analysis identified patterns commonly associated with misleading claims. You should check the referenced trusted media sources."
                                 else

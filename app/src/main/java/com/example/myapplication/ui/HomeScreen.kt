@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Surface
@@ -43,32 +46,35 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
-import com.example.myapplication.data.network.model.RecentScanDto
-import com.example.myapplication.data.network.model.UserDto
-import com.example.myapplication.data.network.repository.AnalysisRepository
-import com.example.myapplication.data.network.repository.ProfileRepository
-import com.example.myapplication.data.network.repository.SessionManager
-import com.example.myapplication.ui.theme.AppTheme
-import com.example.myapplication.ui.theme.LocalAppPalette
-import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.example.myapplication.data.network.model.RecentScanDto
+import com.example.myapplication.data.network.repository.AnalysisRepository
+import com.example.myapplication.data.network.repository.ProfileRepository
+import com.example.myapplication.data.network.repository.SessionManager
+import com.example.myapplication.ui.theme.AppTheme
+import com.example.myapplication.ui.theme.LocalAppPalette
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 val HighTrustGreen = Color(0xFF10B981)
 val LowTrustRed = Color(0xFFEF4444)
@@ -90,6 +96,8 @@ fun HomeScreen(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var quickClaimIndex by remember { mutableIntStateOf(0) }
+    var showDailyFactDialog by remember { mutableStateOf(false) }
+    var dailyFactIndex by remember { mutableIntStateOf(0) }
 
     val quickFactCheckClaims = remember {
         listOf(
@@ -97,6 +105,15 @@ fun HomeScreen(
             "NASA's James Webb Space Telescope captured deep-field infrared images of early galaxies." to "Science Claim",
             "Leaving a phone charging overnight permanently ruins lithium-ion batteries in one week." to "Tech Myth",
             "Global childhood vaccination programs have prevented tens of millions of measles deaths." to "Public Health"
+        )
+    }
+
+    val dailyFactsList = remember {
+        listOf(
+            "Over 60% of news links shared on social media are re-posted without the sender ever opening or reading the full article body text.",
+            "Deepfake image detection often reveals subtle light inconsistencies in eye reflections, earlobe asymmetry, and unnatural teeth alignment.",
+            "Spoofed domain URLs frequently use lookalike Cyrillic or Unicode characters (e.g. replacing 'o' with '0') to impersonate trusted news organizations.",
+            "Primary research studies from peer-reviewed databases like PubMed and NIH provide the highest evidence rating when verifying health claims."
         )
     }
 
@@ -113,19 +130,6 @@ fun HomeScreen(
     val cardBorder = palette.cardBorder
     val textPrimary = palette.textPrimary
     val textSecondary = palette.textSecondary
-    val surfaceBtn = palette.surfaceBtn
-    val accentColor = palette.accent
-
-    var showDailyFactDialog by remember { mutableStateOf(false) }
-    var dailyFactIndex by remember { mutableIntStateOf(0) }
-    val dailyFactsList = remember {
-        listOf(
-            "Over 60% of news links shared on social media are re-posted without the sender ever opening or reading the full article body text.",
-            "Deepfake image detection often reveals subtle light inconsistencies in eye reflections, earlobe asymmetry, and unnatural teeth alignment.",
-            "Spoofed domain URLs frequently use lookalike Cyrillic or Unicode characters (e.g. replacing 'o' with '0') to impersonate trusted news organizations.",
-            "Primary research studies from peer-reviewed databases like PubMed and NIH provide the highest evidence rating when verifying health claims."
-        )
-    }
 
     val currentUserId = remember(sessionManager.currentUserId) { sessionManager.currentUserId }
     var displayName by remember(sessionManager.currentUserName, sessionManager.currentUserEmail) {
@@ -298,7 +302,9 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .padding(20.dp)
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth(0.70f)) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(0.68f)
+                            ) {
                                 Text(
                                     text = "YOUR TRUST SCORE",
                                     color = TealBright,
@@ -307,28 +313,23 @@ fun HomeScreen(
                                     letterSpacing = 1.2.sp
                                 )
 
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
 
                                 Row(verticalAlignment = Alignment.Bottom) {
                                     Text(
-                                        text = when {
-                                            !hasHistory -> "--"
-                                            calculatedScore != null -> "$calculatedScore"
-                                            else -> "N/A"
-                                        },
+                                        text = if (calculatedScore != null) "$calculatedScore" else "--",
                                         color = textPrimary,
-                                        fontSize = 38.sp,
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontSize = 42.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = (-1).sp
                                     )
-                                    if (!hasHistory || calculatedScore != null) {
-                                        Text(
-                                            text = "/100",
-                                            color = textSecondary,
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            modifier = Modifier.padding(bottom = 6.dp, start = 2.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = "/100",
+                                        color = textSecondary,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(bottom = 6.dp, start = 2.dp)
+                                    )
                                 }
 
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -357,20 +358,20 @@ fun HomeScreen(
                                     lineHeight = 15.sp
                                 )
 
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
 
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = accentColor.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0x2600E5FF),
+                                    border = BorderStroke(1.dp, Color(0x4D00E5FF)),
                                     modifier = Modifier.clickable { onOpenTrendScoreClick() }
                                 ) {
                                     Text(
                                         text = "📊 TrendScore & Topic Insights ›",
-                                        color = accentColor,
-                                        fontSize = 11.sp,
+                                        color = CyanAccent,
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
                                 }
                             }
@@ -382,14 +383,14 @@ fun HomeScreen(
                                     .size(72.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawAnalyticsShieldIcon(color = accentColor, strokeWidth = 4f)
+                                    drawAnalyticsShieldIcon(color = CyanAccent, strokeWidth = 4f)
                                 }
                             }
                         }
                     }
                 }
 
-                // 3. Quick Actions Section
+                // 3. Quick Actions Section Header
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -411,6 +412,7 @@ fun HomeScreen(
                     }
                 }
 
+                // Quick Actions 2x2 Grid
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -423,7 +425,8 @@ fun HomeScreen(
                             iconBgColor = Color(0x2600E5FF),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onScanNewsClick() }
+                                .clickable { onScanNewsClick() },
+                            isDark = isDark
                         )
                         QuickActionCard(
                             title = "Scan Image",
@@ -432,7 +435,8 @@ fun HomeScreen(
                             iconBgColor = Color(0x267C3AED),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onScanImageClick() }
+                                .clickable { onScanImageClick() },
+                            isDark = isDark
                         )
                     }
                 }
@@ -449,7 +453,8 @@ fun HomeScreen(
                             iconBgColor = Color(0x26F59E0B),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onCheckUrlClick() }
+                                .clickable { onCheckUrlClick() },
+                            isDark = isDark
                         )
                         QuickActionCard(
                             title = "Scan History",
@@ -458,20 +463,19 @@ fun HomeScreen(
                             iconBgColor = Color(0x2610B981),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onScanHistoryClick() }
+                                .clickable { onScanHistoryClick() },
+                            isDark = isDark
                         )
                     }
                 }
 
-                // 3b. Quick Fact Check Interactive Card
+                // Quick Fact Check Card
                 item {
-                    val currentPair = quickFactCheckClaims[quickClaimIndex % quickFactCheckClaims.size]
-                    val quickClaim = currentPair.first
-                    val quickTag = currentPair.second
+                    val (quickClaim, claimCategory) = quickFactCheckClaims[quickClaimIndex]
                     Card(
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = cardBg),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.32f)),
+                        border = BorderStroke(1.dp, cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -485,23 +489,23 @@ fun HomeScreen(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = palette.accentSecondary.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, palette.accentSecondary.copy(alpha = 0.45f))
+                                    color = palette.accent.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.5f))
                                 ) {
                                     Text(
-                                        text = "⚡ QUICK FACT CHECK • ${quickTag.uppercase()}",
-                                        color = palette.accentSecondary,
-                                        fontSize = 9.sp,
+                                        text = "FEATURED $claimCategory".uppercase(),
+                                        color = palette.accent,
+                                        fontSize = 8.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.6.sp,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        letterSpacing = 0.5.sp,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
 
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = surfaceBtn,
-                                    border = BorderStroke(1.dp, cardBorder),
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = palette.surfaceBtn,
+                                    border = BorderStroke(1.dp, palette.cardBorder),
                                     modifier = Modifier.clickable {
                                         quickClaimIndex = (quickClaimIndex + 1) % quickFactCheckClaims.size
                                     }
@@ -581,36 +585,47 @@ fun HomeScreen(
                     }
                 }
 
-                // Recent Scans List
-                if (userScans.isNotEmpty()) {
+                if (userScans.isEmpty()) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = cardBg),
+                            border = BorderStroke(1.dp, cardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "No recent verification scans found.",
+                                    color = textSecondary,
+                                    fontSize = 12.sp
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "Use Scan News, Scan Image, or Check URL above to start checking claims.",
+                                    color = textSecondary,
+                                    fontSize = 11.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                } else {
                     items(userScans.take(5), key = { it.id }) { scan ->
                         RecentScanCard(
                             scan = scan,
-                            onClick = { onRecentScanClick(scan) }
+                            onClick = { onRecentScanClick(scan) },
+                            isDark = isDark
                         )
-                    }
-                } else {
-                    item {
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0x201E293B)),
-                            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "No recent checks yet. Perform a news scan to build your history.",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
                     }
                 }
 
                 item { Spacer(modifier = Modifier.height(20.dp)) }
             }
 
-            // 5. Fixed Bottom Navigation Bar
+            // 5. Floating Pill Spotlight Bottom Navigation Bar (Matches Reference Image)
             TruthLensBottomNavBar(
                 selectedTabIndex = 0,
                 onTabSelected = { idx ->
@@ -618,6 +633,98 @@ fun HomeScreen(
                     onTabSelected(idx)
                 }
             )
+        }
+
+        if (showDailyFactDialog) {
+            Dialog(onDismissRequest = { showDailyFactDialog = false }) {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.accent),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(text = "💡 ", fontSize = 20.sp)
+                                Text(
+                                    text = "TruthLens Daily Fact",
+                                    color = palette.textPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.surfaceBtn,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clickable { showDailyFactDialog = false }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "✕",
+                                        color = palette.textPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = dailyFactsList[dailyFactIndex],
+                            color = palette.textPrimary,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = palette.surfaceBtn,
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.5f)),
+                                modifier = Modifier.clickable {
+                                    dailyFactIndex = (dailyFactIndex + 1) % dailyFactsList.size
+                                }
+                            ) {
+                                Text(
+                                    text = "Next Fact 🔄",
+                                    color = palette.accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+
+                            Button(
+                                onClick = { showDailyFactDialog = false },
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = "Got It",
+                                    color = palette.onAccent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -769,147 +876,154 @@ fun RecentScanCard(
     }
 }
 
+/**
+ * Floating Pill Spotlight Bottom Navigation Bar matching reference design:
+ * - Floating black rounded pill container (28.dp corners)
+ * - Top red indicator bar + red spotlight beam glow on selected item
+ * - Red active icon, muted grey inactive icons
+ * - Smooth spring scale and color transition animations
+ */
 @Composable
 fun TruthLensBottomNavBar(
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
     fourthTabAsTips: Boolean = false
 ) {
-    val palette = LocalAppPalette.current
-    Surface(
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-        color = palette.navBarBg,
-        border = BorderStroke(1.dp, palette.navBarBorder),
-        tonalElevation = 8.dp,
-        shadowElevation = 12.dp,
-        modifier = Modifier.fillMaxWidth()
+    val navContainerBg = Color(0xFF141416)
+    val navBorderColor = Color(0x22FFFFFF)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(vertical = 8.dp, horizontal = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = navContainerBg,
+            border = BorderStroke(1.dp, navBorderColor),
+            shadowElevation = 18.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            BottomNavItem(
-                icon = NavTabIcon.HOME,
-                label = "Home",
-                isSelected = selectedTabIndex == 0,
-                onClick = { onTabSelected(0) }
-            )
-            BottomNavItem(
-                icon = NavTabIcon.SCAN,
-                label = "Scan",
-                isSelected = selectedTabIndex == 1,
-                onClick = { onTabSelected(1) }
-            )
-            BottomNavItem(
-                icon = NavTabIcon.AI_ASSISTANT,
-                label = "AI Assistant",
-                isSelected = selectedTabIndex == 2,
-                onClick = { onTabSelected(2) }
-            )
-            BottomNavItem(
-                icon = NavTabIcon.HISTORY,
-                label = "History",
-                isSelected = selectedTabIndex == 3,
-                onClick = { onTabSelected(3) }
-            )
-            BottomNavItem(
-                icon = NavTabIcon.PROFILE,
-                label = "Profile",
-                isSelected = selectedTabIndex == 4,
-                onClick = { onTabSelected(4) }
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SpotlightBottomNavItem(
+                    icon = NavTabIcon.HOME,
+                    isSelected = selectedTabIndex == 0,
+                    onClick = { onTabSelected(0) }
+                )
+                SpotlightBottomNavItem(
+                    icon = NavTabIcon.SCAN,
+                    isSelected = selectedTabIndex == 1,
+                    onClick = { onTabSelected(1) }
+                )
+                SpotlightBottomNavItem(
+                    icon = NavTabIcon.AI_ASSISTANT,
+                    isSelected = selectedTabIndex == 2,
+                    onClick = { onTabSelected(2) }
+                )
+                SpotlightBottomNavItem(
+                    icon = NavTabIcon.PROFILE,
+                    isSelected = selectedTabIndex == 3,
+                    onClick = { onTabSelected(3) }
+                )
+                SpotlightBottomNavItem(
+                    icon = NavTabIcon.HISTORY,
+                    isSelected = selectedTabIndex == 4,
+                    onClick = { onTabSelected(4) }
+                )
+            }
         }
     }
 }
 
 @Composable
-fun RowScope.BottomNavItem(
+fun RowScope.SpotlightBottomNavItem(
     icon: NavTabIcon,
-    label: String,
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    val palette = LocalAppPalette.current
+    val activeNavyBlue = Color(0xFF00E5FF)
+    val inactiveGrey = Color(0xFF8E8E93)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val iconScale by animateFloatAsState(
         targetValue = when {
-            isPressed -> 0.86f
-            isSelected -> 1.14f
+            isPressed -> 0.80f
+            isSelected -> 1.15f
             else -> 1.0f
         },
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessHigh
         ),
-        label = "NavIconScale"
-    )
-    val iconOffsetY by animateDpAsState(
-        targetValue = if (isSelected) (-2).dp else 0.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "NavIconLift"
-    )
-    val pillBgColor by animateColorAsState(
-        targetValue = if (isSelected) palette.accent.copy(alpha = 0.18f) else Color.Transparent,
-        animationSpec = tween(durationMillis = 220),
-        label = "NavPillBg"
-    )
-    val pillBorderColor by animateColorAsState(
-        targetValue = if (isSelected) palette.accent.copy(alpha = 0.65f) else Color.Transparent,
-        animationSpec = tween(durationMillis = 220),
-        label = "NavPillBorder"
-    )
-    val iconTintColor by animateColorAsState(
-        targetValue = if (isSelected) palette.accent else palette.textSecondary,
-        animationSpec = tween(durationMillis = 220),
-        label = "NavIconTint"
-    )
-    val labelTextColor by animateColorAsState(
-        targetValue = if (isSelected) palette.accent else palette.textSecondary,
-        animationSpec = tween(durationMillis = 220),
-        label = "NavLabelText"
+        label = "SpotlightNavIconScale"
     )
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    val iconTintColor by animateColorAsState(
+        targetValue = when {
+            isPressed -> activeNavyBlue
+            isSelected -> activeNavyBlue
+            else -> inactiveGrey
+        },
+        animationSpec = tween(durationMillis = 100),
+        label = "SpotlightNavIconTint"
+    )
+
+    val spotlightAlpha by animateFloatAsState(
+        targetValue = if (isSelected) 1.0f else 0.0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "SpotlightAlpha"
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .weight(1f)
-            .clip(RoundedCornerShape(16.dp))
+            .fillMaxHeight()
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = false, radius = 34.dp, color = palette.accent),
+                indication = ripple(bounded = false, radius = 28.dp, color = activeNavyBlue),
                 onClick = onClick
             )
-            .padding(vertical = 4.dp, horizontal = 2.dp)
     ) {
+        // Navy Blue Spotlight Glow & Top Bar Canvas
+        if (spotlightAlpha > 0f) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(spotlightAlpha)
+            ) {
+                val w = size.width
+                val h = size.height
+
+                // Top Indicator Bar
+                val barWidth = 32.dp.toPx()
+                val barHeight = 3.5.dp.toPx()
+                drawRoundRect(
+                    color = activeNavyBlue,
+                    topLeft = Offset((w - barWidth) / 2f, 0f),
+                    size = Size(barWidth, barHeight),
+                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                )
+            }
+        }
+
+        // Icon Rendering
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .width(46.dp)
-                .height(32.dp)
-                .offset(y = iconOffsetY)
-                .clip(RoundedCornerShape(16.dp))
-                .background(pillBgColor)
-                .border(
-                    width = if (isSelected) 1.2.dp else 0.dp,
-                    color = pillBorderColor,
-                    shape = RoundedCornerShape(16.dp)
-                )
+                .scale(iconScale)
+                .size(28.dp)
         ) {
-            Canvas(
-                modifier = Modifier
-                    .size(21.dp)
-                    .scale(iconScale)
-            ) {
+            Canvas(modifier = Modifier.size(24.dp)) {
                 drawNavTabIcon(
                     icon = icon,
                     color = iconTintColor,
@@ -917,29 +1031,6 @@ fun RowScope.BottomNavItem(
                 )
             }
         }
-
-        Spacer(modifier = Modifier.height(3.dp))
-
-        Text(
-            text = label,
-            color = labelTextColor,
-            fontSize = 9.5.sp,
-            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        Box(
-            modifier = Modifier
-                .width(if (isSelected) 16.dp else 0.dp)
-                .height(2.5.dp)
-                .clip(CircleShape)
-                .background(if (isSelected) palette.accent else Color.Transparent)
-        )
     }
 }
 

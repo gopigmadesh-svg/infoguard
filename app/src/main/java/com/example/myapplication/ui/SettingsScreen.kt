@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,11 +42,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -355,14 +358,109 @@ fun SettingsScreen(
                     borderColor = cardBorderColor,
                     titleColor = textPrimaryColor
                 ) {
-                    SettingsRow(
-                        iconEmoji = "🌙",
-                        title = "Appearance Theme",
-                        trailingText = selectedTheme,
-                        textColor = textPrimaryColor,
-                        onClick = { showThemeDialog = true }
-                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(vertical = 10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(text = "🌙 ", fontSize = 16.sp)
+                                Text(
+                                    text = "Appearance Theme",
+                                    color = textPrimaryColor,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Text(
+                                text = selectedTheme,
+                                color = palette.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        val activeNormalized = AppTheme.normalizeThemeName(selectedTheme)
+                        val themeList = listOf(
+                            Triple("Midnight Cyber", "MIDNIGHT_CYBER", Color(0xFF00E5FF)),
+                            Triple("Daylight Crisp", "DAYLIGHT_CRISP", Color(0xFF0284C7)),
+                            Triple("Emerald Shield", "EMERALD_SHIELD", Color(0xFF2DD4BF))
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            themeList.forEach { (name, code, dotColor) ->
+                                val isSelected = activeNormalized == name
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) palette.accent.copy(alpha = 0.18f) else surfaceButtonColor,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) palette.accent else dividerColor
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            selectedTheme = name
+                                            sessionManager.appTheme = code
+                                            onThemeChange(name)
+                                            val userId = sessionManager.currentUserId
+                                            if (userId > 0) {
+                                                coroutineScope.launch {
+                                                    settingsRepo.updateSettings(userId, theme = name)
+                                                }
+                                            }
+                                            Toast.makeText(context, "Theme set to $name", Toast.LENGTH_SHORT).show()
+                                        }
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .clip(CircleShape)
+                                                    .background(dotColor)
+                                            )
+                                            if (isSelected) {
+                                                Text(
+                                                    text = "✓",
+                                                    color = palette.accent,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(4.dp))
+
+                                        Text(
+                                            text = name,
+                                            color = if (isSelected) palette.accent else textPrimaryColor,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     HorizontalDivider(color = dividerColor)
+
                     SettingsRow(
                         iconEmoji = "🔤",
                         title = "Text Scale",

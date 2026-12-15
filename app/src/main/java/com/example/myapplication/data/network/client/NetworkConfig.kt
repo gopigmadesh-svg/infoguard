@@ -48,7 +48,7 @@ object NetworkConfig {
     }
 
     @Volatile
-    var currentBaseUrl: String = if (isEmulator) DEFAULT_EMULATOR_BASE_URL else NGROK_BASE_URL
+    var currentBaseUrl: String = if (isEmulator) DEFAULT_EMULATOR_BASE_URL else DEFAULT_USB_BASE_URL
 
     @Volatile
     var savedCustomBaseUrl: String? = null
@@ -140,9 +140,9 @@ object NetworkConfig {
             addIfValid(DEFAULT_LAN_BASE_URL)
             addIfValid(DEFAULT_USB_BASE_URL)
         } else {
-            addIfValid(NGROK_BASE_URL)
             addIfValid(DEFAULT_USB_BASE_URL)
             addIfValid(DEFAULT_LAN_BASE_URL)
+            addIfValid(NGROK_BASE_URL)
         }
         return ordered.toList()
     }

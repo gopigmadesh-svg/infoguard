@@ -36,9 +36,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
@@ -47,18 +54,26 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.ui.theme.LocalAppPalette
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.time.Duration.Companion.milliseconds
 
-// Theme Palette for InfoGuard
-val DarkBackgroundStart = Color(0xFF030A16)
-val DarkBackgroundMid = Color(0xFF08192D)
-val DarkBackgroundEnd = Color(0xFF0D0F1D)
-val CyanAccent = Color(0xFF00E5FF)
-val CyanGlow = Color(0x3300E5FF)
-val BlueAccent = Color(0xFF38BDF8)
-val DarkGlassFill = Color(0x331E293B)
-val GlassBorder = Color(0x4D00E5FF)
+// Color Palette for Splash Overlay
+val SplashDarkBg = Color(0xFF070D1A)
+val SplashCyanAccent = Color(0xFF00E5FF)
+val SplashTealBright = Color(0xFF2DD4BF)
+val SplashBlueAccent = Color(0xFF38BDF8)
+val SplashGlassFill = Color(0x331E293B)
+val SplashGlassBorder = Color(0x4D00E5FF)
+
+val DarkBg = SplashDarkBg
+val CyanAccent = SplashCyanAccent
+val BlueAccent = SplashBlueAccent
+val GlassFill = SplashGlassFill
+val GlassBorder = SplashGlassBorder
 
 @Composable
 fun SplashScreen(
@@ -67,52 +82,103 @@ fun SplashScreen(
     val palette = LocalAppPalette.current
     val isPreview = LocalInspectionMode.current
 
-    // Entrance Animations
-    val scaleAnim = remember { Animatable(if (isPreview) 1f else 0.85f) }
+    // Entrance and Exit Animations
+    val scaleAnim = remember { Animatable(if (isPreview) 1f else 0.88f) }
     val alphaAnim = remember { Animatable(if (isPreview) 1f else 0f) }
-    val progressAnim = remember { Animatable(if (isPreview) 0.7f else 0f) }
+    val progressAnim = remember { Animatable(if (isPreview) 0.85f else 0f) }
 
-    // Pulse Animation for concentric rings
-    val infiniteTransition = rememberInfiniteTransition(label = "pulseTransition")
+    // Magnifying Glass Sweep Position Animation (-0.16f to +0.16f)
+    val sweepXAnim = remember { Animatable(-0.16f) }
+    val sweepYAnim = remember { Animatable(-0.08f) }
+
+    // Infinite Transitions for Laser Beam & Pulse Glow
+    val infiniteTransition = rememberInfiniteTransition(label = "scannerTransition")
+    val scanBeamPos by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "scanBeamPos"
+    )
+
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 0.95f,
         targetValue = 1.05f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = FastOutSlowInEasing),
+            animation = tween(1600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulseScale"
     )
 
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.6f,
+    val checkmarkPulse by infiniteTransition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 0.95f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = FastOutSlowInEasing),
+            animation = tween(1400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "pulseAlpha"
+        label = "checkmarkPulse"
     )
 
     if (!isPreview) {
         LaunchedEffect(Unit) {
-            // Entrance scale and alpha
-            scaleAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing)
-            )
-            alphaAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 600)
-            )
+            // 1. Entrance scale & fade-in (~350ms)
+            coroutineScope {
+                launch {
+                    scaleAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch {
+                    alphaAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 300)
+                    )
+                }
+            }
 
-            // Loading bar progress over 2.2s
-            progressAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 2200, easing = LinearEasing)
-            )
+            // 2. Magnifying glass glide & scan progress (~1000ms)
+            coroutineScope {
+                launch {
+                    sweepXAnim.animateTo(
+                        targetValue = 0.16f,
+                        animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch {
+                    sweepYAnim.animateTo(
+                        targetValue = 0.06f,
+                        animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch {
+                    progressAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 1000, easing = LinearEasing)
+                    )
+                }
+            }
 
-            delay(300.milliseconds)
+            // 3. Smooth fade & scale out (~250ms, total ~1.6s)
+            coroutineScope {
+                launch {
+                    alphaAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch {
+                    scaleAnim.animateTo(
+                        targetValue = 1.06f,
+                        animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing)
+                    )
+                }
+            }
+
             onSplashFinished()
         }
     }
@@ -122,19 +188,15 @@ fun SplashScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = if (palette.isDark) {
-                        palette.bgColors
-                    } else {
-                        palette.bgColors
-                    }
+                    colors = listOf(SplashDarkBg, Color(0xFF0B1426), Color(0xFF0F172A))
                 )
             )
     ) {
-        // Background Glows and Concentric Pulse Rings
+        // Ambient Radial Background Glows
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val centerOffset = Offset(size.width * 0.5f, size.height * 0.42f)
+            val centerOffset = Offset(size.width * 0.5f, size.height * 0.40f)
 
-            // Top-right light glow
+            // Top-Right Radial Glow
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(Color(0x3338BDF8), Color.Transparent),
@@ -145,36 +207,23 @@ fun SplashScreen(
                 radius = size.width * 0.65f
             )
 
-            // Center cyan radial glow
+            // Center Cyan Scanner Glow
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(CyanGlow, Color.Transparent),
+                    colors = listOf(Color(0x3300E5FF), Color.Transparent),
                     center = centerOffset,
-                    radius = size.width * 0.7f
+                    radius = size.width * 0.75f
                 ),
                 center = centerOffset,
-                radius = size.width * 0.7f
+                radius = size.width * 0.75f
             )
 
-            // Concentric Glowing Rings around logo
-            val baseRadius = size.width * 0.32f
+            // Outer Pulsing Glow Ring
             drawCircle(
-                color = CyanAccent.copy(alpha = 0.12f * pulseAlpha),
+                color = SplashCyanAccent.copy(alpha = 0.15f * checkmarkPulse),
                 center = centerOffset,
-                radius = baseRadius * pulseScale,
+                radius = (size.width * 0.38f) * pulseScale,
                 style = Stroke(width = 1.5.dp.toPx())
-            )
-            drawCircle(
-                color = CyanAccent.copy(alpha = 0.18f * pulseAlpha),
-                center = centerOffset,
-                radius = (baseRadius * 1.35f) * pulseScale,
-                style = Stroke(width = 1.dp.toPx())
-            )
-            drawCircle(
-                color = CyanAccent.copy(alpha = 0.08f * pulseAlpha),
-                center = centerOffset,
-                radius = (baseRadius * 1.7f) * pulseScale,
-                style = Stroke(width = 1.dp.toPx())
             )
         }
 
@@ -182,11 +231,13 @@ fun SplashScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .scale(scaleAnim.value)
+                .alpha(alphaAnim.value)
                 .padding(horizontal = 24.dp, vertical = 44.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // 1. Top Header Branding (Top-Left style)
+            // 1. Top Header Branding
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -196,8 +247,8 @@ fun SplashScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = DarkGlassFill,
-                    border = BorderStroke(1.dp, GlassBorder),
+                    color = SplashGlassFill,
+                    border = BorderStroke(1.dp, SplashGlassBorder),
                     modifier = Modifier.size(38.dp)
                 ) {
                     Box(
@@ -205,7 +256,7 @@ fun SplashScreen(
                         modifier = Modifier.padding(6.dp)
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawShieldPath(color = CyanAccent, isStroke = true, strokeWidth = 3f)
+                            drawShieldPath(color = SplashCyanAccent, isStroke = true, strokeWidth = 3f)
                             drawCheckmarkPath(color = Color.White, strokeWidth = 3.5f)
                         }
                     }
@@ -216,14 +267,14 @@ fun SplashScreen(
                 Column {
                     Text(
                         text = "TruthLens",
-                        color = palette.textPrimary,
+                        color = Color.White,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp
                     )
                     Text(
                         text = "MISINFORMATION CHECKER",
-                        color = palette.accentSecondary,
+                        color = SplashCyanAccent,
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp
@@ -231,7 +282,7 @@ fun SplashScreen(
                 }
             }
 
-            // 2. Central Hero Branding & Graphic
+            // 2. Central Hero Scanner Animation: Magnifying Glass Scanning Document Card
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -239,88 +290,224 @@ fun SplashScreen(
                     .scale(scaleAnim.value)
                     .alpha(alphaAnim.value)
             ) {
-                // Central Glassmorphism Icon Box
+                // Glassmorphism Scanner Box
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(144.dp)
+                    modifier = Modifier.size(175.dp)
                 ) {
-                    // Glass Card Container
+                    // Glass Card Frame
                     Surface(
-                        shape = RoundedCornerShape(36.dp),
-                        color = Color(0x40111827),
-                        border = BorderStroke(1.5.dp, GlassBorder),
-                        shadowElevation = 20.dp,
+                        shape = RoundedCornerShape(38.dp),
+                        color = Color(0x330F172A),
+                        border = BorderStroke(1.5.dp, SplashGlassBorder),
+                        shadowElevation = 22.dp,
                         modifier = Modifier.fillMaxSize()
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            // Radial inner highlight
+                            // Inner radial gradient
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
                                         Brush.radialGradient(
-                                            colors = listOf(Color(0x4000E5FF), Color.Transparent)
+                                            colors = listOf(Color(0x3300E5FF), Color.Transparent)
                                         )
                                     )
                             )
 
-                            // Shield + Checkmark Canvas Drawing
+                            // Canvas: Document Card + Magnifying Glass + Laser Beam
                             Canvas(
                                 modifier = Modifier
-                                    .size(76.dp)
-                                    .padding(4.dp)
+                                    .fillMaxSize()
+                                    .padding(10.dp)
                             ) {
-                                // Draw shield stroke and fill
-                                drawShieldPath(color = Color(0x3300E5FF), isStroke = false)
-                                drawShieldPath(color = Color.White, isStroke = true, strokeWidth = 5f)
-                                drawCheckmarkPath(color = CyanAccent, strokeWidth = 7f)
+                                val w = size.width
+                                val h = size.height
+
+                                // A. Document / Verification Card Underneath
+                                val docRect = RoundRect(
+                                    rect = Rect(w * 0.18f, h * 0.20f, w * 0.82f, h * 0.86f),
+                                    cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                                )
+                                val docPath = Path().apply { addRoundRect(docRect) }
+
+                                drawPath(path = docPath, color = Color(0x401E293B))
+                                drawPath(
+                                    path = docPath,
+                                    color = Color(0x4D00E5FF),
+                                    style = Stroke(width = 1.5.dp.toPx())
+                                )
+
+                                // Document Text Line Placeholders
+                                val lineX = w * 0.26f
+                                val lineW = w * 0.48f
+                                val lineStroke = 2.5.dp.toPx()
+                                drawLine(
+                                    color = Color(0x9900E5FF),
+                                    start = Offset(lineX, h * 0.32f),
+                                    end = Offset(lineX + lineW * 0.75f, h * 0.32f),
+                                    strokeWidth = lineStroke,
+                                    cap = StrokeCap.Round
+                                )
+                                drawLine(
+                                    color = Color(0x5594A3B8),
+                                    start = Offset(lineX, h * 0.44f),
+                                    end = Offset(lineX + lineW, h * 0.44f),
+                                    strokeWidth = lineStroke,
+                                    cap = StrokeCap.Round
+                                )
+                                drawLine(
+                                    color = Color(0x5594A3B8),
+                                    start = Offset(lineX, h * 0.56f),
+                                    end = Offset(lineX + lineW * 0.85f, h * 0.56f),
+                                    strokeWidth = lineStroke,
+                                    cap = StrokeCap.Round
+                                )
+                                drawLine(
+                                    color = Color(0x5594A3B8),
+                                    start = Offset(lineX, h * 0.68f),
+                                    end = Offset(lineX + lineW * 0.50f, h * 0.68f),
+                                    strokeWidth = lineStroke,
+                                    cap = StrokeCap.Round
+                                )
+
+                                // B. Magnifying Glass Lens Center (Sweeping across document)
+                                val lensCenterX = w * 0.50f + (w * sweepXAnim.value)
+                                val lensCenterY = h * 0.48f + (h * sweepYAnim.value)
+                                val lensRadius = w * 0.25f
+
+                                // Outer Lens Glow
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(Color(0x6600E5FF), Color(0x2000E5FF), Color.Transparent),
+                                        center = Offset(lensCenterX, lensCenterY),
+                                        radius = lensRadius * 1.5f
+                                    ),
+                                    center = Offset(lensCenterX, lensCenterY),
+                                    radius = lensRadius * 1.5f
+                                )
+
+                                // Vertical Laser Beam Sweeping inside Lens
+                                val beamY = lensCenterY - lensRadius + (lensRadius * 2f * scanBeamPos)
+                                val beamW = lensRadius * 1.6f
+                                drawLine(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(Color.Transparent, Color(0xFF00E5FF), Color.Transparent),
+                                        startX = lensCenterX - beamW / 2f,
+                                        endX = lensCenterX + beamW / 2f
+                                    ),
+                                    start = Offset(lensCenterX - beamW / 2f, beamY),
+                                    end = Offset(lensCenterX + beamW / 2f, beamY),
+                                    strokeWidth = 3.5.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+
+                                // Translucent Glass Lens
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(Color(0x3300E5FF), Color(0x1000E5FF)),
+                                        center = Offset(lensCenterX, lensCenterY),
+                                        radius = lensRadius
+                                    ),
+                                    center = Offset(lensCenterX, lensCenterY),
+                                    radius = lensRadius
+                                )
+
+                                // Lens Outer Rim Rings
+                                drawCircle(
+                                    color = Color.White,
+                                    center = Offset(lensCenterX, lensCenterY),
+                                    radius = lensRadius,
+                                    style = Stroke(width = 3.5.dp.toPx())
+                                )
+                                drawCircle(
+                                    color = Color(0xFF00E5FF),
+                                    center = Offset(lensCenterX, lensCenterY),
+                                    radius = lensRadius,
+                                    style = Stroke(width = 1.5.dp.toPx())
+                                )
+
+                                // Magnifying Glass Handle (at 42-degree angle)
+                                val handleAngle = Math.toRadians(42.0)
+                                val hStartX = lensCenterX + (lensRadius * cos(handleAngle)).toFloat()
+                                val hStartY = lensCenterY + (lensRadius * sin(handleAngle)).toFloat()
+                                val hEndX = hStartX + (w * 0.20f * cos(handleAngle)).toFloat()
+                                val hEndY = hStartY + (w * 0.20f * sin(handleAngle)).toFloat()
+
+                                drawLine(
+                                    color = Color.White,
+                                    start = Offset(hStartX, hStartY),
+                                    end = Offset(hEndX, hEndY),
+                                    strokeWidth = 5.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                                drawLine(
+                                    color = Color(0xFF00E5FF),
+                                    start = Offset(hStartX, hStartY),
+                                    end = Offset(hEndX, hEndY),
+                                    strokeWidth = 2.5.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+
+                                // C. Verification Checkmark Pulse Highlight inside Lens
+                                val checkPath = Path().apply {
+                                    moveTo(lensCenterX - lensRadius * 0.28f, lensCenterY)
+                                    lineTo(lensCenterX - lensRadius * 0.05f, lensCenterY + lensRadius * 0.22f)
+                                    lineTo(lensCenterX + lensRadius * 0.32f, lensCenterY - lensRadius * 0.20f)
+                                }
+                                drawPath(
+                                    path = checkPath,
+                                    color = Color(0xFF2DD4BF).copy(alpha = checkmarkPulse),
+                                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                )
                             }
                         }
                     }
 
-                    // Top-right Sparkles Canvas Drawing
+                    // Sparkle Star Accent
                     Canvas(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 14.dp, end = 14.dp)
+                            .padding(top = 16.dp, end = 16.dp)
                             .size(28.dp)
                     ) {
                         drawSparkleStar(
                             center = Offset(size.width * 0.7f, size.height * 0.3f),
                             sizePx = 10f,
-                            color = CyanAccent
+                            color = SplashCyanAccent
                         )
                         drawSparkleStar(
                             center = Offset(size.width * 0.3f, size.height * 0.7f),
                             sizePx = 6f,
-                            color = BlueAccent
+                            color = SplashBlueAccent
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(30.dp))
+                Spacer(modifier = Modifier.height(28.dp))
 
                 // App Title
                 Text(
                     text = "TruthLens",
-                    fontSize = 40.sp,
+                    fontSize = 42.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = palette.textPrimary,
+                    color = Color.White,
                     letterSpacing = (-0.5).sp
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Tagline / Subtitle
+                // Subtitle: "Multimodal Fact & Media Verification"
                 Text(
-                    text = "MISINFORMATION CHECKER",
-                    fontSize = 11.sp,
+                    text = "Multimodal Fact & Media Verification",
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = palette.accentSecondary,
-                    letterSpacing = 2.2.sp
+                    color = SplashCyanAccent,
+                    letterSpacing = 1.2.sp,
+                    textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(26.dp))
+                Spacer(modifier = Modifier.height(22.dp))
 
                 // Pill Tag: "Think. Verify. Share."
                 Surface(
@@ -330,16 +517,16 @@ fun SplashScreen(
                 ) {
                     Text(
                         text = "Think. Verify. Share.",
-                        color = BlueAccent,
+                        color = SplashBlueAccent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         letterSpacing = 0.5.sp,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 9.dp)
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
                     )
                 }
             }
 
-            // 3. Bottom Progress Bar & Footer
+            // 3. Bottom Animated Progress Indicator & Footer
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -353,11 +540,11 @@ fun SplashScreen(
                         .width(150.dp)
                         .height(3.dp)
                         .clip(CircleShape),
-                    color = CyanAccent,
+                    color = SplashCyanAccent,
                     trackColor = Color(0x331E293B)
                 )
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 // Footer Text
                 Text(

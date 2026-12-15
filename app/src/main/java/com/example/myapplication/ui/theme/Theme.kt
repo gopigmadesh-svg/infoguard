@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 @Immutable
 data class AppPalette(
     val themeName: String,
+    val themeCode: String,
     val isDark: Boolean,
     val bgColors: List<Color>,
     val cardBg: Color,
@@ -31,51 +32,38 @@ data class AppPalette(
     val navBarBorder: Color,
     val accent: Color,
     val accentSecondary: Color,
-    val onAccent: Color
+    val onAccent: Color,
+    val previewDotColor: Color
 )
 
-private val DarkCyanPalette = AppPalette(
-    themeName = "Dark Cyan",
+// Theme 1: Midnight Cyber (Dark Mode)
+private val MidnightCyberPalette = AppPalette(
+    themeName = "Midnight Cyber",
+    themeCode = "MIDNIGHT_CYBER",
     isDark = true,
-    bgColors = listOf(DarkNavyStart, DarkNavyEnd),
-    cardBg = Color(0xFF0F172A),
-    elevatedCardBg = Color(0xFF16223A),
-    cardBorder = Color(0x24FFFFFF),
-    textPrimary = Color.White,
-    textSecondary = Color(0xFF94A3B8),
-    surfaceBtn = Color(0x261E293B),
-    divider = Color(0x1AFFFFFF),
-    inputBg = Color(0xFF1E293B),
-    navBarBg = Color(0xFF0F172A),
-    navBarBorder = Color(0x3300E5FF),
-    accent = CyanAccent,
-    accentSecondary = TealBright,
-    onAccent = DarkNavyStart
-)
-
-private val MidnightNavyPalette = AppPalette(
-    themeName = "Midnight Navy",
-    isDark = true,
-    bgColors = listOf(Color(0xFF0A1024), Color(0xFF040814)),
-    cardBg = Color(0xFF111B33),
-    elevatedCardBg = Color(0xFF192748),
-    cardBorder = Color(0x2B38BDF8),
+    bgColors = listOf(Color(0xFF0B1220), Color(0xFF070D1A)),
+    cardBg = Color(0xFF131C2E),
+    elevatedCardBg = Color(0xFF1A263E),
+    cardBorder = Color(0x3338BDF8),
     textPrimary = Color(0xFFF8FAFC),
     textSecondary = Color(0xFF94A3B8),
     surfaceBtn = Color(0x331E293B),
     divider = Color(0x1F94A3B8),
-    inputBg = Color(0xFF182442),
-    navBarBg = Color(0xFF101930),
-    navBarBorder = Color(0x3838BDF8),
-    accent = Color(0xFF38BDF8),
-    accentSecondary = TealBright,
-    onAccent = Color(0xFF040814)
+    inputBg = Color(0xFF16223B),
+    navBarBg = Color(0xFF0F172A),
+    navBarBorder = Color(0x3300E5FF),
+    accent = Color(0xFF00E5FF),
+    accentSecondary = Color(0xFF38BDF8),
+    onAccent = Color(0xFF0B1220),
+    previewDotColor = Color(0xFF00E5FF)
 )
 
-private val LightModePalette = AppPalette(
-    themeName = "Light Mode",
+// Theme 2: Daylight Crisp (Light Mode)
+private val DaylightCrispPalette = AppPalette(
+    themeName = "Daylight Crisp",
+    themeCode = "DAYLIGHT_CRISP",
     isDark = false,
-    bgColors = listOf(Color(0xFFF4F8FB), Color(0xFFE5EFF6)),
+    bgColors = listOf(Color(0xFFF8FAFC), Color(0xFFF1F5F9)),
     cardBg = Color(0xFFFFFFFF),
     elevatedCardBg = Color(0xFFF8FAFC),
     cardBorder = Color(0xFFCBD5E1),
@@ -85,31 +73,54 @@ private val LightModePalette = AppPalette(
     divider = Color(0xFFE2E8F0),
     inputBg = Color(0xFFFFFFFF),
     navBarBg = Color(0xFFFFFFFF),
-    navBarBorder = Color(0x330E7490),
-    accent = Color(0xFF0E7490),
-    accentSecondary = Color(0xFF0F766E),
-    onAccent = Color.White
+    navBarBorder = Color(0x330284C7),
+    accent = Color(0xFF0284C7),
+    accentSecondary = Color(0xFF0369A1),
+    onAccent = Color.White,
+    previewDotColor = Color(0xFF0284C7)
 )
 
-val LocalAppPalette = staticCompositionLocalOf { DarkCyanPalette }
+// Theme 3: Emerald Shield (Dark Teal Mode)
+private val EmeraldShieldPalette = AppPalette(
+    themeName = "Emerald Shield",
+    themeCode = "EMERALD_SHIELD",
+    isDark = true,
+    bgColors = listOf(Color(0xFF071614), Color(0xFF04100E)),
+    cardBg = Color(0xFF0F2622),
+    elevatedCardBg = Color(0xFF163832),
+    cardBorder = Color(0x332DD4BF),
+    textPrimary = Color(0xFFECFDF5),
+    textSecondary = Color(0xFF6EE7B7),
+    surfaceBtn = Color(0x33104037),
+    divider = Color(0x1F2DD4BF),
+    inputBg = Color(0xFF122E29),
+    navBarBg = Color(0xFF0B1E1B),
+    navBarBorder = Color(0x382DD4BF),
+    accent = Color(0xFF2DD4BF),
+    accentSecondary = Color(0xFF34D399),
+    onAccent = Color(0xFF071614),
+    previewDotColor = Color(0xFF2DD4BF)
+)
+
+val LocalAppPalette = staticCompositionLocalOf { MidnightCyberPalette }
 
 private val DarkColorScheme = darkColorScheme(
-    primary = TealBright,
-    secondary = CyanAccent,
-    tertiary = PurpleInfo,
-    background = DarkNavyStart,
-    surface = Color(0xFF0F172A),
-    onPrimary = DarkNavyStart,
-    onSecondary = DarkNavyStart,
-    onBackground = Color.White,
-    onSurface = Color.White
+    primary = Color(0xFF00E5FF),
+    secondary = Color(0xFF38BDF8),
+    tertiary = Color(0xFF2DD4BF),
+    background = Color(0xFF0B1220),
+    surface = Color(0xFF131C2E),
+    onPrimary = Color(0xFF0B1220),
+    onSecondary = Color(0xFF0B1220),
+    onBackground = Color(0xFFF8FAFC),
+    onSurface = Color(0xFFF8FAFC)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF0F766E),
-    secondary = Color(0xFF0E7490),
-    tertiary = PurpleInfo,
-    background = Color(0xFFF4F8FB),
+    primary = Color(0xFF0284C7),
+    secondary = Color(0xFF0369A1),
+    tertiary = Color(0xFF0F766E),
+    background = Color(0xFFF8FAFC),
     surface = Color(0xFFFFFFFF),
     onPrimary = Color.White,
     onSecondary = Color.White,
@@ -120,69 +131,79 @@ private val LightColorScheme = lightColorScheme(
 object AppTheme {
     fun normalizeThemeName(raw: String?): String {
         val cleaned = raw?.trim().orEmpty()
-        return when (cleaned.lowercase()) {
-            "light", "light mode" -> "Light Mode"
-            "midnight", "midnight navy" -> "Midnight Navy"
-            "dark", "dark cyan", "dark mode" -> "Dark Cyan"
-            "system", "system default" -> "System Default"
-            else -> if (cleaned in listOf("Dark Cyan", "Midnight Navy", "Light Mode", "System Default")) cleaned else "Dark Cyan"
+        return when (cleaned.uppercase()) {
+            "DAYLIGHT_CRISP", "DAYLIGHT CRISP", "DAYLIGHT", "LIGHT MODE", "LIGHT" -> "Daylight Crisp"
+            "EMERALD_SHIELD", "EMERALD SHIELD", "EMERALD", "TEAL" -> "Emerald Shield"
+            "MIDNIGHT_CYBER", "MIDNIGHT CYBER", "MIDNIGHT", "MIDNIGHT NAVY", "DARK CYAN", "DARK" -> "Midnight Cyber"
+            else -> when (cleaned) {
+                "Daylight Crisp" -> "Daylight Crisp"
+                "Emerald Shield" -> "Emerald Shield"
+                "Midnight Cyber" -> "Midnight Cyber"
+                else -> "Midnight Cyber"
+            }
         }
     }
 
-    fun paletteFor(themeName: String, systemIsDark: Boolean): AppPalette {
+    fun themeCodeFor(themeName: String): String {
         return when (normalizeThemeName(themeName)) {
-            "Light Mode" -> LightModePalette
-            "Midnight Navy" -> MidnightNavyPalette
-            "System Default" -> if (systemIsDark) DarkCyanPalette else LightModePalette
-            else -> DarkCyanPalette
+            "Daylight Crisp" -> "DAYLIGHT_CRISP"
+            "Emerald Shield" -> "EMERALD_SHIELD"
+            else -> "MIDNIGHT_CYBER"
+        }
+    }
+
+    fun paletteFor(themeName: String, systemIsDark: Boolean = true): AppPalette {
+        return when (normalizeThemeName(themeName)) {
+            "Daylight Crisp" -> DaylightCrispPalette
+            "Emerald Shield" -> EmeraldShieldPalette
+            else -> MidnightCyberPalette
         }
     }
 
     @Composable
     fun isDark(themeName: String): Boolean {
-        val systemDark = isSystemInDarkTheme()
         return when (normalizeThemeName(themeName)) {
-            "Light Mode" -> false
-            "Dark Cyan", "Midnight Navy" -> true
-            else -> systemDark
+            "Daylight Crisp" -> false
+            "Emerald Shield", "Midnight Cyber" -> true
+            else -> true
         }
     }
 
     fun getBgColors(isDark: Boolean): List<Color> =
-        if (isDark) DarkCyanPalette.bgColors else LightModePalette.bgColors
+        if (isDark) MidnightCyberPalette.bgColors else DaylightCrispPalette.bgColors
 
     fun getCardBg(isDark: Boolean): Color =
-        if (isDark) DarkCyanPalette.cardBg else LightModePalette.cardBg
+        if (isDark) MidnightCyberPalette.cardBg else DaylightCrispPalette.cardBg
 
     fun getCardBorder(isDark: Boolean): Color =
-        if (isDark) DarkCyanPalette.cardBorder else LightModePalette.cardBorder
+        if (isDark) MidnightCyberPalette.cardBorder else DaylightCrispPalette.cardBorder
 
     fun getTextPrimary(isDark: Boolean): Color =
-        if (isDark) DarkCyanPalette.textPrimary else LightModePalette.textPrimary
+        if (isDark) MidnightCyberPalette.textPrimary else DaylightCrispPalette.textPrimary
 
     fun getTextSecondary(isDark: Boolean): Color =
-        if (isDark) DarkCyanPalette.textSecondary else LightModePalette.textSecondary
+        if (isDark) MidnightCyberPalette.textSecondary else DaylightCrispPalette.textSecondary
 
     fun getSurfaceBtn(isDark: Boolean): Color =
-        if (isDark) DarkCyanPalette.surfaceBtn else LightModePalette.surfaceBtn
+        if (isDark) MidnightCyberPalette.surfaceBtn else DaylightCrispPalette.surfaceBtn
 
     fun getDivider(isDark: Boolean): Color =
-        if (isDark) DarkCyanPalette.divider else LightModePalette.divider
+        if (isDark) MidnightCyberPalette.divider else DaylightCrispPalette.divider
 
     fun getInputBg(isDark: Boolean): Color =
-        if (isDark) DarkCyanPalette.inputBg else LightModePalette.inputBg
+        if (isDark) MidnightCyberPalette.inputBg else DaylightCrispPalette.inputBg
 }
 
 @Composable
 fun MyApplicationTheme(
-    appTheme: String = "Dark Cyan",
+    appTheme: String = "Midnight Cyber",
     darkTheme: Boolean = AppTheme.isDark(appTheme),
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
     val palette = AppTheme.paletteFor(appTheme, systemDark)
-    val effectiveDark = if (appTheme.isBlank()) darkTheme else palette.isDark
+    val effectiveDark = palette.isDark
 
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
@@ -190,8 +211,8 @@ fun MyApplicationTheme(
             if (effectiveDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         effectiveDark -> DarkColorScheme.copy(
-            primary = palette.accentSecondary,
-            secondary = palette.accent,
+            primary = palette.accent,
+            secondary = palette.accentSecondary,
             background = palette.bgColors.first(),
             surface = palette.cardBg,
             onBackground = palette.textPrimary,

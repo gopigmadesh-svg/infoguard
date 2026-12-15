@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+
+    <!-- Outer Circular Background Badge -->
+    <path
+        android:pathData="M50,2 C23.49,2 2,23.49 2,50 C2,76.51 23.49,98 50,98 C76.51,98 98,76.51 98,50 C98,23.49 76.51,2 50,2 Z"
+        android:fillColor="#0F172A"
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2" />
+
+    <!-- Antenna Stem -->
+    <path
+        android:pathData="M50,15 L50,26"
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+
+    <!-- Glowing Antenna Tip -->
+    <path
+        android:pathData="M50,11 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"
+        android:fillColor="#00E5FF" />
+
+    <!-- Left Ear Pod -->
+    <path
+        android:pathData="M16,42 h6 v18 h-6 a3,3 0 0,1 -3,-3 v-12 a3,3 0 0,1 3,-3 z"
+        android:fillColor="#00E5FF" />
+
+    <!-- Right Ear Pod -->
+    <path
+        android:pathData="M78,42 h6 a3,3 0 0,1 3,3 v12 a3,3 0 0,1 -3,3 h-6 z"
+        android:fillColor="#00E5FF" />
+
+    <!-- Main Head Structure -->
+    <path
+        android:pathData="M24,28 h52 a12,12 0 0,1 12,12 v24 a12,12 0 0,1 -12,12 h-52 a12,12 0 0,1 -12,-12 v-24 a12,12 0 0,1 12,-12 z"
+        android:fillColor="#1E293B"
+        android:strokeColor="#2DD4BF"
+        android:strokeWidth="2.5" />
+
+    <!-- Visor Display Area -->
+    <path
+        android:pathData="M28,34 h44 a8,8 0 0,1 8,8 v18 a8,8 0 0,1 -8,8 h-44 a8,8 0 0,1 -8,-8 v-18 a8,8 0 0,1 8,-8 z"
+        android:fillColor="#0B132B" />
+
+    <!-- Glowing Left Eye -->
+    <path
+        android:pathData="M40,48 m-4.5,0 a4.5,6 0 1,0 9,0 a4.5,6 0 1,0 -9,0"
+        android:fillColor="#00E5FF" />
+
+    <!-- Left Eye Catchlight -->
+    <path
+        android:pathData="M41.5,45.5 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0"
+        android:fillColor="#FFFFFF" />
+
+    <!-- Glowing Right Eye -->
+    <path
+        android:pathData="M60,48 m-4.5,0 a4.5,6 0 1,0 9,0 a4.5,6 0 1,0 -9,0"
+        android:fillColor="#00E5FF" />
+
+    <!-- Right Eye Catchlight -->
+    <path
+        android:pathData="M61.5,45.5 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0"
+        android:fillColor="#FFFFFF" />
+
+    <!-- Cute Blush Dots -->
+    <path
+        android:pathData="M33,58 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+        android:fillColor="#F472B6"
+        android:fillAlpha="0.65" />
+
+    <path
+        android:pathData="M67,58 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+        android:fillColor="#F472B6"
+        android:fillAlpha="0.65" />
+
+    <!-- Friendly Happy Smile -->
+    <path
+        android:pathData="M43,62 Q50,68 57,62"
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+
+</vector>

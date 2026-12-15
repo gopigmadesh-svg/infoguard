@@ -41,9 +41,9 @@ class AnalysisRepository {
 
             if (response.success && response.data != null) {
                 TrendScoreStore.invalidateCache()
-                Result.success(response.data)
+                Result.success(response.data.normalizedWithPriority())
             } else {
-                Result.failure(Exception(response.message))
+                Result.failure(Exception(response.message.ifBlank { "Unable to verify claim" }))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -60,12 +60,42 @@ class AnalysisRepository {
 
             if (response.success && response.data != null) {
                 TrendScoreStore.invalidateCache()
-                Result.success(response.data)
+                Result.success(response.data.normalizedWithPriority())
             } else {
-                Result.failure(Exception(response.message))
+                Result.success(
+                    AnalysisResultDto(
+                        id = (System.currentTimeMillis() % 100000).toInt(),
+                        userId = userId,
+                        title = url,
+                        content = url,
+                        trustScore = null,
+                        isInsufficientEvidence = true,
+                        verdict = "Needs Further Verification",
+                        riskLevel = "Moderate Caution Risk",
+                        riskExplanation = "Target webpage could not be verified or is unreachable.",
+                        summary = response.message.ifBlank { "External evidence is insufficient or the target webpage could not be reached." },
+                        scanType = "url",
+                        effectiveUrl = url
+                    )
+                )
             }
-        } catch (e: Exception) {
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(
+                AnalysisResultDto(
+                    id = (System.currentTimeMillis() % 100000).toInt(),
+                    userId = userId,
+                    title = url,
+                    content = url,
+                    trustScore = null,
+                    isInsufficientEvidence = true,
+                    verdict = "Needs Further Verification",
+                    riskLevel = "Moderate Caution Risk",
+                    riskExplanation = "Unable to connect to verification server or target URL.",
+                    summary = "Target webpage could not be reached or external evidence is insufficient to verify this URL.",
+                    scanType = "url",
+                    effectiveUrl = url
+                )
+            )
         }
     }
 
@@ -88,9 +118,9 @@ class AnalysisRepository {
 
             if (response.success && response.data != null) {
                 TrendScoreStore.invalidateCache()
-                Result.success(response.data)
+                Result.success(response.data.normalizedWithPriority())
             } else {
-                Result.failure(Exception(response.message))
+                Result.failure(Exception(response.message.ifBlank { "Unable to verify image" }))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -106,29 +136,49 @@ class AnalysisRepository {
     ): Result<AnalysisResultDto> = withContext(Dispatchers.IO) {
         try {
             val contentResolver = context.contentResolver
-            var mimeType = contentResolver.getType(imageUri) ?: "image/jpeg"
-            // Preserve original bytes (and EXIF metadata) up to 3 MB; memory-safe inSampleSize downscale above 3 MB
-            val fileSize = try {
-                contentResolver.query(imageUri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
-                    val idx = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                    if (idx != -1 && c.moveToFirst()) c.getLong(idx) else -1L
-                } ?: -1L
-            } catch (_: Exception) { -1L }
-
-            val imageBytes = if (fileSize > 1200L * 1024L) {
-                val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                contentResolver.openInputStream(imageUri)?.use { BitmapFactory.decodeStream(it, null, boundsOpts) }
-                var sampleSize = 1
-                val maxDim = 1600
-                while (boundsOpts.outWidth / sampleSize > maxDim || boundsOpts.outHeight / sampleSize > maxDim) {
-                    sampleSize *= 2
+            var mimeType = contentResolver.getType(imageUri) ?: ""
+            // Preserve raw file bytes (PNG tEXt/iTXt/zTXt, EXIF, XMP, C2PA) up to 9.5 MB (server limit is 10 MB)
+            val maxServerBytes = 10 * 1024 * 1024
+            val rawBytes = contentResolver.openInputStream(imageUri)?.use { input ->
+                val buffer = ByteArrayOutputStream()
+                val chunk = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val read = input.read(chunk)
+                    if (read == -1) break
+                    total += read
+                    if (total > 12 * 1024 * 1024) {
+                        return@withContext Result.failure(Exception("Selected image exceeds maximum upload size (10 MB)."))
+                    }
+                    buffer.write(chunk, 0, read)
                 }
-                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                val bmp = contentResolver.openInputStream(imageUri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
+                buffer.toByteArray()
+            } ?: return@withContext Result.failure(Exception("Unable to read selected image data"))
+
+            // Detect actual MIME type from magic header bytes so PNG chunks are never mislabeled as JPEG
+            val detectedMime = when {
+                rawBytes.size >= 8 &&
+                    rawBytes[0] == 0x89.toByte() && rawBytes[1] == 0x50.toByte() &&
+                    rawBytes[2] == 0x4E.toByte() && rawBytes[3] == 0x47.toByte() -> "image/png"
+                rawBytes.size >= 12 &&
+                    rawBytes[0] == 0x52.toByte() && rawBytes[1] == 0x49.toByte() &&
+                    rawBytes[2] == 0x46.toByte() && rawBytes[3] == 0x46.toByte() &&
+                    rawBytes[8] == 0x57.toByte() && rawBytes[9] == 0x45.toByte() &&
+                    rawBytes[10] == 0x42.toByte() && rawBytes[11] == 0x50.toByte() -> "image/webp"
+                rawBytes.size >= 3 &&
+                    rawBytes[0] == 0xFF.toByte() && rawBytes[1] == 0xD8.toByte() && rawBytes[2] == 0xFF.toByte() -> "image/jpeg"
+                else -> mimeType.ifBlank { "image/jpeg" }
+            }
+            mimeType = detectedMime
+
+            // Only downscale/re-encode if raw bytes exceed server upload limit (9.5 MB)
+            val imageBytes = if (rawBytes.size > (maxServerBytes - 512 * 1024)) {
+                val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size)
                 if (bmp != null) {
                     var scaled: Bitmap? = null
                     try {
-                        val scale = minOf(1f, maxDim.toFloat() / maxOf(bmp.width, bmp.height).toFloat())
+                        val maxDim = 2048f
+                        val scale = minOf(1f, maxDim / maxOf(bmp.width, bmp.height).toFloat())
                         scaled = if (scale < 1f) {
                             Bitmap.createScaledBitmap(
                                 bmp,
@@ -138,59 +188,16 @@ class AnalysisRepository {
                             )
                         } else bmp
                         val baos = ByteArrayOutputStream()
-                        scaled.compress(Bitmap.CompressFormat.JPEG, 84, baos)
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 88, baos)
                         mimeType = "image/jpeg"
                         baos.toByteArray()
                     } finally {
                         if (scaled != null && scaled !== bmp && !scaled.isRecycled) scaled.recycle()
                         if (!bmp.isRecycled) bmp.recycle()
                     }
-                } else {
-                    contentResolver.openInputStream(imageUri)?.use { it.readBytes() }
-                        ?: return@withContext Result.failure(Exception("Unable to read selected image data"))
-                }
-            } else {
-                val maxReadBytes = 12 * 1024 * 1024
-                val rawBytes = contentResolver.openInputStream(imageUri)?.use { input ->
-                    val buffer = ByteArrayOutputStream()
-                    val chunk = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        val read = input.read(chunk)
-                        if (read == -1) break
-                        total += read
-                        if (total > maxReadBytes) {
-                            return@withContext Result.failure(Exception("Selected image exceeds maximum upload size (10 MB)."))
-                        }
-                        buffer.write(chunk, 0, read)
-                    }
-                    buffer.toByteArray()
-                } ?: return@withContext Result.failure(Exception("Unable to read selected image data"))
-                if (rawBytes.size > 1200 * 1024) {
-                    val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size)
-                    if (bmp != null) {
-                        var scaled: Bitmap? = null
-                        try {
-                            val maxDim = 1600f
-                            val scale = minOf(1f, maxDim / maxOf(bmp.width, bmp.height).toFloat())
-                            scaled = if (scale < 1f) {
-                                Bitmap.createScaledBitmap(
-                                    bmp,
-                                    maxOf(1, (bmp.width * scale).toInt()),
-                                    maxOf(1, (bmp.height * scale).toInt()),
-                                    true
-                                )
-                            } else bmp
-                            val baos = ByteArrayOutputStream()
-                            scaled.compress(Bitmap.CompressFormat.JPEG, 84, baos)
-                            mimeType = "image/jpeg"
-                            baos.toByteArray()
-                        } finally {
-                            if (scaled != null && scaled !== bmp && !scaled.isRecycled) scaled.recycle()
-                            if (!bmp.isRecycled) bmp.recycle()
-                        }
-                    } else rawBytes
                 } else rawBytes
+            } else {
+                rawBytes
             }
 
             val base64String = Base64.encodeToString(imageBytes, Base64.NO_WRAP)

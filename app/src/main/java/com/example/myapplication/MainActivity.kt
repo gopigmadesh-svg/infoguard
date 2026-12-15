@@ -1,8 +1,16 @@
 package com.example.myapplication
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.google.firebase.messaging.FirebaseMessaging
 import androidx.activity.ComponentActivity
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
@@ -154,9 +162,33 @@ enum class AppScreen {
 }
 
 class MainActivity : FragmentActivity() {
+    companion object {
+        @Volatile
+        var lastTouchTimestampMs: Long = SystemClock.elapsedRealtime()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+        lastTouchTimestampMs = SystemClock.elapsedRealtime()
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                1001
+            )
+        }
+        runCatching {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                android.util.Log.d("TRUTHLENS_FCM", "FCM_TOKEN=$token")
+            }
+        }
         setContent {
             val context = LocalContext.current
             val sessionManager = remember { SessionManager(context) }
@@ -218,8 +250,8 @@ fun MainAppNav(
     var activeScanResult by remember { mutableStateOf<AnalysisResultDto?>(null) }
 
     var isAppLocked by remember { mutableStateOf(false) }
-    var backgroundTimestamp by remember { mutableStateOf(0L) }
-    var lastInteractionMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var backgroundTimestampMs by remember { mutableStateOf(0L) }
+    var lastActiveTimestamp by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val currentScreen = navigationStack.lastOrNull() ?: AppScreen.HOME
@@ -227,11 +259,24 @@ fun MainAppNav(
 
     LaunchedEffect(Unit) {
         TruthLensNotificationHelper.syncReminderSchedules(context, sessionManager)
+        com.example.myapplication.notifications.HourlyReminderWorker.schedule(context)
     }
 
-    LaunchedEffect(isAppLocked, sessionManager.biometricLockEnabled, sessionManager.autoLockTimeout, currentScreen) {
-        val timeoutMillis = BiometricPromptManager.computeAutoLockTimeoutMillis(sessionManager.autoLockTimeout)
-        if (timeoutMillis <= 0L) return@LaunchedEffect
+    // Touch interaction tracking
+    LaunchedEffect(Unit) {
+        while (true) {
+            val touchTime = MainActivity.lastTouchTimestampMs
+            if (touchTime > lastActiveTimestamp) {
+                lastActiveTimestamp = touchTime
+            }
+            delay(1000L)
+        }
+    }
+
+    // In-app inactivity check
+    LaunchedEffect(isAppLocked, sessionManager.autoLockTimeout, currentScreen, sessionManager.isLoggedIn) {
+        val timeoutMs = BiometricPromptManager.computeAutoLockTimeoutMillis(sessionManager.autoLockTimeout)
+        if (timeoutMs <= 0L) return@LaunchedEffect
 
         val isAuthScreen = currentScreen == AppScreen.LOGIN ||
             currentScreen == AppScreen.SPLASH ||
@@ -239,13 +284,11 @@ fun MainAppNav(
             currentScreen == AppScreen.SIGN_UP ||
             currentScreen == AppScreen.FORGOT_PASSWORD
 
-        if (isAuthScreen || isAppLocked || !sessionManager.biometricLockEnabled || !sessionManager.isLoggedIn) {
-            return@LaunchedEffect
-        }
+        if (isAuthScreen || isAppLocked || !sessionManager.isLoggedIn) return@LaunchedEffect
 
-        while (!isAppLocked && sessionManager.biometricLockEnabled && sessionManager.isLoggedIn) {
-            val idleMs = System.currentTimeMillis() - lastInteractionMillis
-            if (idleMs >= timeoutMillis && !BiometricPromptManager.isPromptActive) {
+        while (!isAppLocked && sessionManager.isLoggedIn) {
+            val idleMs = SystemClock.elapsedRealtime() - lastActiveTimestamp
+            if (idleMs >= timeoutMs && !BiometricPromptManager.isPromptActive) {
                 isAppLocked = true
                 break
             }
@@ -253,13 +296,14 @@ fun MainAppNav(
         }
     }
 
+    // Background to foreground transition check
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
                 if (!BiometricPromptManager.isPromptActive) {
-                    backgroundTimestamp = System.currentTimeMillis()
+                    backgroundTimestampMs = SystemClock.elapsedRealtime()
                 }
-            } else if (event == Lifecycle.Event.ON_START) {
+            } else if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_RESUME) {
                 if (BiometricPromptManager.isPromptActive || isAppLocked) {
                     return@LifecycleEventObserver
                 }
@@ -270,18 +314,16 @@ fun MainAppNav(
                     screenNow == AppScreen.SIGN_UP ||
                     screenNow == AppScreen.FORGOT_PASSWORD
 
-                if (
-                    BiometricPromptManager.shouldAutoLockOnForeground(
-                        biometricEnabled = sessionManager.biometricLockEnabled,
-                        isLoggedIn = sessionManager.isLoggedIn,
-                        timeoutStr = sessionManager.autoLockTimeout,
-                        backgroundTimestamp = backgroundTimestamp,
-                        nowMillis = System.currentTimeMillis(),
-                        isPromptActiveNow = BiometricPromptManager.isPromptActive,
-                        isAuthFlowScreen = isAuthFlowScreen
-                    )
-                ) {
-                    isAppLocked = true
+                if (sessionManager.isLoggedIn && !isAuthFlowScreen && sessionManager.autoLockTimeout != "Off") {
+                    val timeoutMs = BiometricPromptManager.computeAutoLockTimeoutMillis(sessionManager.autoLockTimeout)
+                    val nowMs = SystemClock.elapsedRealtime()
+                    if (timeoutMs == 0L && backgroundTimestampMs > 0L) {
+                        isAppLocked = true
+                    } else if (timeoutMs > 0L && backgroundTimestampMs > 0L && (nowMs - backgroundTimestampMs) >= timeoutMs) {
+                        isAppLocked = true
+                    } else if (timeoutMs > 0L && (nowMs - lastActiveTimestamp) >= timeoutMs) {
+                        isAppLocked = true
+                    }
                 }
             }
         }
@@ -317,8 +359,8 @@ fun MainAppNav(
             0 -> switchTab(AppScreen.HOME)
             1 -> switchTab(AppScreen.SCAN)
             2 -> switchTab(AppScreen.CHAT)
-            3 -> switchTab(AppScreen.HISTORY)
-            4 -> switchTab(AppScreen.PROFILE)
+            3 -> switchTab(AppScreen.PROFILE)
+            4 -> switchTab(AppScreen.HISTORY)
         }
     }
 
@@ -335,21 +377,13 @@ fun MainAppNav(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(PointerEventPass.Initial)
-                        lastInteractionMillis = System.currentTimeMillis()
-                    }
-                }
-            }
+        modifier = Modifier.fillMaxSize()
     ) {
         if (isAppLocked) {
             AppLockOverlay(
                 onUnlockSuccess = {
-                    lastInteractionMillis = System.currentTimeMillis()
+                    lastActiveTimestamp = SystemClock.elapsedRealtime()
+                    backgroundTimestampMs = 0L
                     isAppLocked = false
                 },
                 onLogoutClick = {
@@ -393,7 +427,8 @@ fun MainAppNav(
                 LoginScreen(
                     authViewModel = authViewModel,
                     onLoginSuccess = {
-                        lastInteractionMillis = System.currentTimeMillis()
+                        lastActiveTimestamp = SystemClock.elapsedRealtime()
+                        backgroundTimestampMs = 0L
                         val alertTriggered = TruthLensNotificationHelper.notifyLoginAlert(
                             context = context,
                             sessionManager = sessionManager,
@@ -530,6 +565,7 @@ fun MainAppNav(
                     },
                     onScanNewsSubmit = { textOrUrl ->
                         quickClaimPrefill = ""
+                        activeScanResult = null
                         activeImageUri = null
                         activeClaimText = textOrUrl
                         navigateTo(AppScreen.ANALYSIS)
@@ -543,6 +579,7 @@ fun MainAppNav(
                         goBack()
                     },
                     onScanImageSubmit = { uri, ocrText ->
+                        activeScanResult = null
                         activeImageUri = uri
                         activeClaimText = ocrText
                         navigateTo(AppScreen.ANALYSIS)
@@ -566,6 +603,7 @@ fun MainAppNav(
                         goBack()
                     },
                     onImageSelected = { uri ->
+                        activeScanResult = null
                         activeImageUri = uri
                         activeClaimText = ""
                         navigateTo(AppScreen.ANALYSIS)
@@ -597,6 +635,7 @@ fun MainAppNav(
                     },
                     onAnalyzePageClick = { url ->
                         if (url.isNotBlank()) {
+                            activeScanResult = null
                             activeImageUri = null
                             activeClaimText = url
                             navigateTo(AppScreen.ANALYSIS)
@@ -816,6 +855,7 @@ fun MainAppNav(
             AppScreen.PROFILE -> {
                 ProfileScreen(
                     currentTheme = currentTheme,
+                    onThemeChange = onThemeChange,
                     onNavigateToPersonalInfo = {
                         navigateTo(AppScreen.PROFILE_SETUP)
                     },
@@ -907,6 +947,7 @@ fun MainAppNav(
             AppScreen.ERROR -> {
                 ErrorScreen(
                     onTryAgainClick = {
+                        activeScanResult = null
                         navigateTo(AppScreen.ANALYSIS)
                     },
                     onBackToScanClick = {
@@ -949,14 +990,14 @@ fun AppLockOverlay(
         )
     }
     var lockStatusMessage by remember {
-        mutableStateOf("App is locked to protect your personal fact-check session and data.")
+        mutableStateOf("Your TruthLens session was locked due to inactivity.")
     }
 
     fun triggerBiometricUnlock() {
         val host = activity
         if (host == null) {
             availabilityState = BiometricAvailability.UNSUPPORTED
-            lockStatusMessage = "Unable to launch biometric prompt in this context. Please log out."
+            lockStatusMessage = "Your TruthLens session was locked due to inactivity."
             return
         }
         val promptMgr = BiometricPromptManager(host)
@@ -966,23 +1007,21 @@ fun AppLockOverlay(
             promptMgr.showBiometricPrompt(
                 onSuccess = { latestOnUnlock() },
                 onCancelled = {
-                    lockStatusMessage = "Authentication cancelled. Tap 'Unlock with Biometrics' to try again."
+                    lockStatusMessage = "Authentication cancelled. Tap 'Unlock Session' to try again."
                 },
                 onError = { err ->
                     lockStatusMessage = "Authentication required: $err"
-                    Toast.makeText(context, "Lock Error: $err", Toast.LENGTH_SHORT).show()
                 },
                 onFailed = {
                     lockStatusMessage = "Biometric not recognized. Please try again."
-                    Toast.makeText(context, "Authentication failed. Try again.", Toast.LENGTH_SHORT).show()
                 },
                 onUnavailable = { status, msg ->
                     availabilityState = status
-                    lockStatusMessage = "$msg Please log out or enroll biometrics in device Settings."
+                    lockStatusMessage = "$msg Tap 'Unlock Session' to resume."
                 }
             )
         } else {
-            lockStatusMessage = "${promptMgr.availabilityMessage(availability)} Please log out or update device security settings."
+            lockStatusMessage = "Your TruthLens session was locked due to inactivity."
         }
     }
 
@@ -990,7 +1029,9 @@ fun AppLockOverlay(
     DisposableEffect(lifecycleOwner) {
         val obs = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && !BiometricPromptManager.isPromptActive) {
-                triggerBiometricUnlock()
+                if (availabilityState == BiometricAvailability.READY) {
+                    triggerBiometricUnlock()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
@@ -1001,7 +1042,9 @@ fun AppLockOverlay(
 
     LaunchedEffect(Unit) {
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !BiometricPromptManager.isPromptActive) {
-            triggerBiometricUnlock()
+            if (availabilityState == BiometricAvailability.READY) {
+                triggerBiometricUnlock()
+            }
         }
     }
 
@@ -1016,7 +1059,7 @@ fun AppLockOverlay(
         contentAlignment = Alignment.Center
     ) {
         Card(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(containerColor = palette.cardBg),
             border = BorderStroke(1.dp, palette.accent),
             modifier = Modifier
@@ -1028,14 +1071,14 @@ fun AppLockOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
                         drawLockIcon(color = palette.accent, strokeWidth = 5f)
                     }
                 }
 
                 Text(
-                    text = "TruthLens App Locked",
+                    text = "Session Locked",
                     color = palette.textPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -1050,7 +1093,13 @@ fun AppLockOverlay(
                 )
 
                 Button(
-                    onClick = { triggerBiometricUnlock() },
+                    onClick = {
+                        if (availabilityState == BiometricAvailability.READY) {
+                            triggerBiometricUnlock()
+                        } else {
+                            latestOnUnlock()
+                        }
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -1058,7 +1107,7 @@ fun AppLockOverlay(
                         .height(48.dp)
                 ) {
                     Text(
-                        text = "Unlock with Biometrics",
+                        text = "Unlock Session",
                         color = palette.onAccent,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp

@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import com.example.myapplication.MainActivity
 import com.example.myapplication.R
 import com.example.myapplication.data.network.repository.SessionManager
+import com.google.firebase.messaging.FirebaseMessaging
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -79,14 +80,14 @@ object TruthLensNotificationHelper {
             NotificationChannel(
                 CHANNEL_GENERAL,
                 "Fact-Check Updates",
-                NotificationManager.IMPORTANCE_DEFAULT
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Alerts when news, image, or URL scans finish."
             },
             NotificationChannel(
                 CHANNEL_REMINDERS,
                 "Fact-Check Reminders",
-                NotificationManager.IMPORTANCE_DEFAULT
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Scheduled verification and source-check reminders."
             },
@@ -177,6 +178,16 @@ object TruthLensNotificationHelper {
         return true
     }
 
+    fun syncMisinformationAlertsTopic(enabled: Boolean) {
+        runCatching {
+            if (enabled) {
+                FirebaseMessaging.getInstance().subscribeToTopic("misinformation_alerts")
+            } else {
+                FirebaseMessaging.getInstance().unsubscribeFromTopic("misinformation_alerts")
+            }
+        }
+    }
+
     fun notifyScanComplete(
         context: Context,
         sessionManager: SessionManager,
@@ -187,6 +198,36 @@ object TruthLensNotificationHelper {
         if (!sessionManager.pushNotificationsEnabled) return false
         val shortTitle = claimTitle.trim().take(72).ifEmpty { "Claim Analysis" }
         val scorePart = trustScore?.let { "$it%" } ?: "N/A"
+
+        val isHighRisk = (trustScore != null && trustScore < 40) ||
+            verdict.contains("False", ignoreCase = true) ||
+            verdict.contains("Fake", ignoreCase = true) ||
+            verdict.contains("Manipulated", ignoreCase = true) ||
+            verdict.contains("High Risk", ignoreCase = true) ||
+            verdict.contains("Critical", ignoreCase = true)
+
+        if (isHighRisk) {
+            val alertTitle = "Misinformation Alert"
+            val alertBody = "High misinformation risk detected in your scan ($scorePart). Tap to review the evidence."
+
+            appendNotificationRecord(
+                sessionManager = sessionManager,
+                title = alertTitle,
+                subtitle = alertBody,
+                category = "scan"
+            )
+
+            postSystemNotification(
+                context = context,
+                channelId = CHANNEL_GENERAL,
+                notificationId = (System.currentTimeMillis() % 100000).toInt() + 1000,
+                title = alertTitle,
+                message = alertBody,
+                priority = NotificationCompat.PRIORITY_HIGH
+            )
+            return true
+        }
+
         val title = "Fact-Check Complete"
         val body = "$shortTitle • $verdict ($scorePart)"
 
@@ -288,7 +329,7 @@ object TruthLensNotificationHelper {
         notificationId: Int,
         title: String,
         message: String,
-        priority: Int = NotificationCompat.PRIORITY_DEFAULT
+        priority: Int = NotificationCompat.PRIORITY_HIGH
     ) {
         if (!canPostSystemNotifications(context)) return
         ensureChannels(context)

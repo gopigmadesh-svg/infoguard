@@ -219,21 +219,25 @@ fun HistoryScreen(
                             }
                         }
 
-                        // Clear All Button
+                        // Unique Clear All Action Button (Symmetrical 42dp Glass Button)
                         if (userScans.isNotEmpty()) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0x26F87171),
-                                border = BorderStroke(1.dp, Color(0x4DF87171)),
-                                modifier = Modifier.clickable { showClearAllConfirmDialog = true }
+                                shape = RoundedCornerShape(14.dp),
+                                color = palette.surfaceBtn,
+                                border = BorderStroke(1.dp, LowTrustRed.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clickable { showClearAllConfirmDialog = true }
                             ) {
-                                Text(
-                                    text = "Clear All 🗑️",
-                                    color = LowTrustRed,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(10.dp)
+                                ) {
+                                    Text(
+                                        text = "🗑️",
+                                        fontSize = 16.sp
+                                    )
+                                }
                             }
                         }
                     }
@@ -478,9 +482,9 @@ fun HistoryScreen(
                 item { Spacer(modifier = Modifier.height(16.dp)) }
             }
 
-            // 6. Fixed 5-Item Bottom Navigation Bar (Home -> Scan -> AI Assistant -> History -> Profile)
+            // 6. Fixed 5-Item Bottom Navigation Bar (Home -> Scan -> AI Assistant -> Profile -> History)
             TruthLensBottomNavBar(
-                selectedTabIndex = 3,
+                selectedTabIndex = 4,
                 onTabSelected = onTabSelected
             )
         }

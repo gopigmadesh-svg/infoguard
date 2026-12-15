@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.network.repository.ProfileRepository
 import com.example.myapplication.data.network.repository.SessionManager
+import com.example.myapplication.notifications.TruthLensNotificationHelper
 import com.example.myapplication.ui.theme.LocalAppPalette
 import kotlinx.coroutines.launch
 
@@ -247,41 +248,7 @@ fun ProfileSetupScreen(
                 }
             }
 
-            // 4. Preferred Language Field
-            item {
-                Column {
-                    Text(
-                        text = "PREFERRED LANGUAGE",
-                        color = palette.textSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = language,
-                        onValueChange = { language = it },
-                        singleLine = true,
-                        leadingIcon = {
-                            Box(modifier = Modifier.size(20.dp)) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawGlobeIcon(color = palette.accentSecondary, strokeWidth = 3f)
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = palette.accentSecondary,
-                            unfocusedBorderColor = palette.cardBorder,
-                            focusedContainerColor = palette.inputBg,
-                            unfocusedContainerColor = palette.inputBg,
-                            focusedTextColor = palette.textPrimary,
-                            unfocusedTextColor = palette.textPrimary
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
+
 
             // 5. Main Interests (Choice Chips)
             item {
@@ -454,7 +421,12 @@ fun ProfileSetupScreen(
                             }
                             Switch(
                                 checked = alertEnabled,
-                                onCheckedChange = { alertEnabled = it },
+                                onCheckedChange = { enabled ->
+                                    alertEnabled = enabled
+                                    sessionManager.pushNotificationsEnabled = enabled
+                                    sessionManager.loginAlertsEnabled = enabled
+                                    TruthLensNotificationHelper.syncMisinformationAlertsTopic(enabled)
+                                },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = palette.onAccent,
                                     checkedTrackColor = palette.accent,
