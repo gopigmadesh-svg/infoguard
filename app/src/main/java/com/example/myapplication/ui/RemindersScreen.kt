@@ -1,5 +1,10 @@
 package com.example.myapplication.ui
 
+import android.Manifest
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -16,17 +21,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,34 +47,128 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.data.network.repository.SessionManager
+import com.example.myapplication.notifications.TruthLensNotificationHelper
+import com.example.myapplication.ui.theme.LocalAppPalette
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class ReminderItem(
     val title: String,
     val schedule: String,
     val iconEmoji: String,
-    val initialValue: Boolean
+    val iconBgColor: Color = Color(0x2600E5FF),
+    val enabled: Boolean
 )
+
+private fun defaultReminderItems(): List<ReminderItem> = listOf(
+    ReminderItem("Verify Before Sharing", "Daily", "📲", Color(0x2600E5FF), true),
+    ReminderItem("Review Saved Claims", "2:00 PM", "🔖", Color(0x267C3AED), true),
+    ReminderItem("Check Breaking News", "Every morning", "🌐", Color(0x2610B981), false),
+    ReminderItem("Weekly Information Summary", "Sunday", "📅", Color(0x26F59E0B), true)
+)
+
+private fun loadPersistedReminders(sessionManager: SessionManager): List<ReminderItem> {
+    val raw = sessionManager.reminderStatesJson
+    if (raw.isBlank()) return defaultReminderItems()
+    return try {
+        val arr = JSONArray(raw)
+        if (arr.length() == 0) return defaultReminderItems()
+        val defaults = defaultReminderItems()
+        buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val title = obj.optString("title", "").trim()
+                if (title.isEmpty()) continue
+                val fallbackColor = defaults.getOrNull(i)?.iconBgColor ?: Color(0x2600E5FF)
+                add(
+                    ReminderItem(
+                        title = title,
+                        schedule = obj.optString("schedule", "Daily"),
+                        iconEmoji = obj.optString("emoji", "🔔"),
+                        iconBgColor = fallbackColor,
+                        enabled = obj.optBoolean("enabled", true)
+                    )
+                )
+            }
+        }.ifEmpty { defaultReminderItems() }
+    } catch (_: Exception) {
+        defaultReminderItems()
+    }
+}
+
+private fun savePersistedReminders(sessionManager: SessionManager, items: List<ReminderItem>) {
+    val arr = JSONArray()
+    items.forEach { item ->
+        arr.put(
+            JSONObject().apply {
+                put("title", item.title)
+                put("schedule", item.schedule)
+                put("emoji", item.iconEmoji)
+                put("enabled", item.enabled)
+            }
+        )
+    }
+    sessionManager.reminderStatesJson = arr.toString()
+}
 
 @Composable
 fun RemindersScreen(
     onBackClick: () -> Unit = {},
     onAddReminderClick: () -> Unit = {}
 ) {
-    var reminder1 by remember { mutableStateOf(true) }
-    var reminder2 by remember { mutableStateOf(true) }
-    var reminder3 by remember { mutableStateOf(false) }
-    var reminder4 by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    val isPreview = LocalInspectionMode.current
+    val sessionManager = remember { SessionManager(context) }
+    val palette = LocalAppPalette.current
+
+    val reminderItems = remember {
+        mutableStateListOf<ReminderItem>().apply {
+            addAll(if (isPreview) defaultReminderItems() else loadPersistedReminders(sessionManager))
+        }
+    }
+    var quietHoursEnabled by remember { mutableStateOf(if (isPreview) true else sessionManager.quietHoursEnabled) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var newTitle by remember { mutableStateOf("") }
+    var newSchedule by remember { mutableStateOf("Daily • 9:00 AM") }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            TruthLensNotificationHelper.syncReminderSchedules(context, sessionManager)
+        } else {
+            Toast.makeText(
+                context,
+                "Notification permission denied. Reminders saved locally only.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    fun persistAndSync() {
+        if (isPreview) return
+        savePersistedReminders(sessionManager, reminderItems)
+        val anyEnabled = reminderItems.any { it.enabled }
+        sessionManager.factCheckRemindersEnabled = anyEnabled
+        if (anyEnabled && !sessionManager.pushNotificationsEnabled) {
+            sessionManager.pushNotificationsEnabled = true
+        }
+        TruthLensNotificationHelper.syncReminderSchedules(context, sessionManager)
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -71,7 +176,7 @@ fun RemindersScreen(
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x2000E5FF), Color.Transparent),
+                    colors = listOf(palette.accent.copy(alpha = 0.14f), Color.Transparent),
                     center = Offset(size.width * 0.15f, size.height * 0.15f),
                     radius = size.width * 0.6f
                 ),
@@ -96,8 +201,8 @@ fun RemindersScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable { onBackClick() }
@@ -107,7 +212,7 @@ fun RemindersScreen(
                             modifier = Modifier.padding(10.dp)
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                             }
                         }
                     }
@@ -117,7 +222,7 @@ fun RemindersScreen(
                     Column {
                         Text(
                             text = "Fact-Check Reminders",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.5).sp
@@ -125,7 +230,7 @@ fun RemindersScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "Build healthier information habits.",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -136,8 +241,8 @@ fun RemindersScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
-                    border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -149,7 +254,7 @@ fun RemindersScreen(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0x2600E5FF))
+                                .background(palette.accent.copy(alpha = 0.16f))
                         ) {
                             Text(text = "🔔", fontSize = 22.sp)
                         }
@@ -159,14 +264,14 @@ fun RemindersScreen(
                         Column {
                             Text(
                                 text = "Pause. Check. Share.",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Smart reminders help prevent misinformation from spreading.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp
                             )
@@ -179,7 +284,7 @@ fun RemindersScreen(
             item {
                 Text(
                     text = "YOUR REMINDERS",
-                    color = Color(0xFF94A3B8),
+                    color = palette.textSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp
@@ -187,47 +292,22 @@ fun RemindersScreen(
             }
 
             // Reminder Items
-            item {
+            itemsIndexed(reminderItems) { index, item ->
                 ReminderRowCard(
-                    title = "Verify Before Sharing",
-                    schedule = "Daily",
-                    iconEmoji = "📲",
-                    iconBgColor = Color(0x2600E5FF),
-                    checked = reminder1,
-                    onCheckedChange = { reminder1 = it }
-                )
-            }
-
-            item {
-                ReminderRowCard(
-                    title = "Review Saved Claims",
-                    schedule = "2:00 PM",
-                    iconEmoji = "🔖",
-                    iconBgColor = Color(0x267C3AED),
-                    checked = reminder2,
-                    onCheckedChange = { reminder2 = it }
-                )
-            }
-
-            item {
-                ReminderRowCard(
-                    title = "Check Breaking News",
-                    schedule = "Every morning",
-                    iconEmoji = "🌐",
-                    iconBgColor = Color(0x2610B981),
-                    checked = reminder3,
-                    onCheckedChange = { reminder3 = it }
-                )
-            }
-
-            item {
-                ReminderRowCard(
-                    title = "Weekly Information Summary",
-                    schedule = "Sunday",
-                    iconEmoji = "📅",
-                    iconBgColor = Color(0x26F59E0B),
-                    checked = reminder4,
-                    onCheckedChange = { reminder4 = it }
+                    title = item.title,
+                    schedule = item.schedule,
+                    iconEmoji = item.iconEmoji,
+                    iconBgColor = item.iconBgColor,
+                    checked = item.enabled,
+                    onCheckedChange = { enabled ->
+                        reminderItems[index] = item.copy(enabled = enabled)
+                        persistAndSync()
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !TruthLensNotificationHelper.hasRuntimeNotificationPermission(context)
+                        ) {
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
                 )
             }
 
@@ -235,8 +315,8 @@ fun RemindersScreen(
             item {
                 Spacer(modifier = Modifier.height(6.dp))
                 Button(
-                    onClick = onAddReminderClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                    onClick = { showAddDialog = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -246,7 +326,7 @@ fun RemindersScreen(
                         Text(text = "🔔 ", fontSize = 16.sp)
                         Text(
                             text = "+ Add Reminder",
-                            color = DarkNavyStart,
+                            color = palette.onAccent,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -258,8 +338,8 @@ fun RemindersScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                    border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -285,24 +365,38 @@ fun RemindersScreen(
                             Column {
                                 Text(
                                     text = "Quiet Hours",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "10:00 PM - 7:00 AM",
-                                    color = Color(0xFF64748B),
+                                    color = palette.textSecondary,
                                     fontSize = 11.sp
                                 )
                             }
                         }
 
-                        Text(
-                            text = "ON",
-                            color = TealBright,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
+                        Switch(
+                            checked = quietHoursEnabled,
+                            onCheckedChange = { enabled ->
+                                quietHoursEnabled = enabled
+                                if (!isPreview) {
+                                    sessionManager.quietHoursEnabled = enabled
+                                }
+                                Toast.makeText(
+                                    context,
+                                    if (enabled) "Quiet Hours enabled (10 PM - 7 AM)" else "Quiet Hours disabled",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = palette.onAccent,
+                                checkedTrackColor = palette.accentSecondary,
+                                uncheckedThumbColor = Color(0xFF94A3B8),
+                                uncheckedTrackColor = palette.inputBg
+                            )
                         )
                     }
                 }
@@ -310,6 +404,81 @@ fun RemindersScreen(
 
             item { Spacer(modifier = Modifier.height(20.dp)) }
         }
+    }
+
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            containerColor = palette.cardBg,
+            title = {
+                Text(
+                    text = "Add Fact-Check Reminder",
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newTitle,
+                        onValueChange = { newTitle = it },
+                        label = { Text("Reminder Title") },
+                        placeholder = { Text("e.g., Verify morning headlines") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
+                        )
+                    )
+                    OutlinedTextField(
+                        value = newSchedule,
+                        onValueChange = { newSchedule = it },
+                        label = { Text("Schedule") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val title = newTitle.trim()
+                        if (title.isNotEmpty()) {
+                            reminderItems.add(
+                                ReminderItem(
+                                    title = title,
+                                    schedule = newSchedule.trim().ifEmpty { "Daily" },
+                                    iconEmoji = "⏰",
+                                    iconBgColor = Color(0x2600E5FF),
+                                    enabled = true
+                                )
+                            )
+                            persistAndSync()
+                            newTitle = ""
+                            showAddDialog = false
+                            Toast.makeText(context, "Reminder added", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Please enter a reminder title.", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary)
+                ) {
+                    Text("Save", color = palette.onAccent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialog = false }) {
+                    Text("Cancel", color = palette.textSecondary)
+                }
+            }
+        )
     }
 }
 
@@ -322,10 +491,11 @@ fun ReminderRowCard(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val palette = LocalAppPalette.current
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+        border = BorderStroke(1.dp, palette.cardBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -354,14 +524,14 @@ fun ReminderRowCard(
                 Column {
                     Text(
                         text = title,
-                        color = Color.White,
+                        color = palette.textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = schedule,
-                        color = Color(0xFF64748B),
+                        color = palette.textSecondary,
                         fontSize = 11.sp
                     )
                 }
@@ -371,10 +541,10 @@ fun ReminderRowCard(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = DarkNavyStart,
-                    checkedTrackColor = TealBright,
+                    checkedThumbColor = palette.onAccent,
+                    checkedTrackColor = palette.accentSecondary,
                     uncheckedThumbColor = Color(0xFF94A3B8),
-                    uncheckedTrackColor = Color(0xFF1E293B)
+                    uncheckedTrackColor = palette.inputBg
                 )
             )
         }

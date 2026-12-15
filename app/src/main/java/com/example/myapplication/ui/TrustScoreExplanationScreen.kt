@@ -35,12 +35,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.data.network.client.NetworkConfig
 import com.example.myapplication.data.network.model.AnalysisResultDto
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun TrustScoreExplanationScreen(
@@ -54,6 +57,8 @@ fun TrustScoreExplanationScreen(
     onCompareSourcesClick: () -> Unit = {},
     onShareClick: () -> Unit = {}
 ) {
+    val uriHandler = LocalUriHandler.current
+    val palette = LocalAppPalette.current
     val isInsufficient = analysisResult?.isInsufficientEvidence == true ||
         hasInsufficientEvidence ||
         analysisResult?.trustScore == null ||
@@ -68,24 +73,34 @@ fun TrustScoreExplanationScreen(
     val effectiveDomain = if (rawDomain.endsWith(".example", ignoreCase = true) || rawDomain.isBlank()) "factcheck.org" else rawDomain
 
     val rawVerdict = analysisResult?.verdict ?: ""
-    val isFalse = (rawVerdict.contains("False", ignoreCase = true))
-            || (rawVerdict.contains("Fake", ignoreCase = true))
-            || effectiveScore <= 35
+    val isAiGenerated = !isInsufficient && (
+        rawVerdict.contains("AI-Generated", ignoreCase = true) ||
+        rawVerdict.contains("Synthetic", ignoreCase = true)
+    )
+    val isManipulated = !isInsufficient && !isAiGenerated &&
+        rawVerdict.contains("Manipulated", ignoreCase = true)
 
-    val isMisleading = !isFalse && (
+    val isFalse = !isInsufficient && !isAiGenerated && !isManipulated && (
+        rawVerdict.contains("False", ignoreCase = true) ||
+        rawVerdict.contains("Fake", ignoreCase = true) ||
+        (rawVerdict.isBlank() && effectiveScore <= 35)
+    )
+
+    val isMisleading = !isInsufficient && !isAiGenerated && !isManipulated && !isFalse && (
         rawVerdict.contains("Misleading", ignoreCase = true) ||
         rawVerdict.contains("Partial", ignoreCase = true) ||
         rawVerdict.contains("Exaggerat", ignoreCase = true)
     )
 
-    val isUnverified = !isFalse && !isMisleading && (
+    val isUnverified = isInsufficient || (!isAiGenerated && !isManipulated && !isFalse && !isMisleading && (
         rawVerdict.contains("Unverified", ignoreCase = true) ||
         rawVerdict.contains("Further", ignoreCase = true) ||
-        isInsufficient ||
-        effectiveScore in 36..69
-    )
+        (rawVerdict.isBlank() && effectiveScore in 36..69)
+    ))
 
     val trustLevelText = when {
+        isAiGenerated -> "AI-GENERATED"
+        isManipulated -> "MANIPULATED / MISLEADING"
         isFalse -> "FALSE"
         isMisleading -> "MISLEADING"
         isUnverified -> "NEEDS FURTHER VERIFICATION"
@@ -93,6 +108,8 @@ fun TrustScoreExplanationScreen(
     }
 
     val trustLevelColor = when {
+        isAiGenerated -> Color(0xFFA855F7)
+        isManipulated -> Color(0xFFFB923C)
         isFalse -> LowTrustRed
         isMisleading -> Color(0xFFFB923C)
         isUnverified -> WarningYellow
@@ -123,7 +140,7 @@ fun TrustScoreExplanationScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -158,8 +175,8 @@ fun TrustScoreExplanationScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier
                                 .size(42.dp)
                                 .clickable { onBackClick() }
@@ -169,7 +186,7 @@ fun TrustScoreExplanationScreen(
                                 modifier = Modifier.padding(10.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                    drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                                 }
                             }
                         }
@@ -179,7 +196,7 @@ fun TrustScoreExplanationScreen(
                         Column {
                             Text(
                                 text = "Trust Score Explanation",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp
@@ -187,7 +204,7 @@ fun TrustScoreExplanationScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "AI-assisted credibility breakdown & evidence trail.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 11.sp
                             )
                         }
@@ -196,8 +213,8 @@ fun TrustScoreExplanationScreen(
                     // Share Button
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable { onShareClick() }
@@ -216,7 +233,7 @@ fun TrustScoreExplanationScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
+                    colors = CardDefaults.cardColors(containerColor = palette.elevatedCardBg),
                     border = BorderStroke(1.dp, trustLevelColor.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -246,7 +263,7 @@ fun TrustScoreExplanationScreen(
 
                             Text(
                                 text = "Source: $effectiveDomain",
-                                color = Color(0xFF64748B),
+                                color = palette.textSecondary,
                                 fontSize = 10.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -261,7 +278,7 @@ fun TrustScoreExplanationScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = effectiveTitle,
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     lineHeight = 20.sp
@@ -271,7 +288,7 @@ fun TrustScoreExplanationScreen(
 
                                 Text(
                                     text = "${analysisResult?.formattedDate ?: "Evaluated Today"} • ${analysisResult?.supportingSources?.size ?: 2} Sources Cross-Checked",
-                                    color = Color(0xFF94A3B8),
+                                    color = palette.textSecondary,
                                     fontSize = 11.sp
                                 )
                             }
@@ -300,13 +317,13 @@ fun TrustScoreExplanationScreen(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
                                         text = if (isInsufficient) "N/A" else "$effectiveScore%",
-                                        color = Color.White,
+                                        color = palette.textPrimary,
                                         fontSize = 18.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                     Text(
                                         text = "SCORE",
-                                        color = Color(0xFF64748B),
+                                        color = palette.textSecondary,
                                         fontSize = 7.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -329,7 +346,7 @@ fun TrustScoreExplanationScreen(
                     }
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                         border = BorderStroke(1.dp, riskCardColor.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -347,14 +364,14 @@ fun TrustScoreExplanationScreen(
                                 )
                                 Text(
                                     text = analysisResult?.riskLevel ?: "Evaluated",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
                             Text(
                                 text = analysisResult?.riskExplanation ?: "Evaluated against public news wires, registries, and fact-checking archives.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp
                             )
@@ -376,7 +393,7 @@ fun TrustScoreExplanationScreen(
                             )
                             Text(
                                 text = "COMPOUND CLAIM DECOMPOSITION",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.2.sp
@@ -385,8 +402,8 @@ fun TrustScoreExplanationScreen(
 
                         Card(
                             shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -422,7 +439,7 @@ fun TrustScoreExplanationScreen(
                                         }
                                         Text(
                                             text = sc.statement,
-                                            color = Color.White,
+                                            color = palette.textPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             lineHeight = 16.sp
@@ -430,12 +447,12 @@ fun TrustScoreExplanationScreen(
                                         if (sc.evidenceSources.isNotEmpty()) {
                                             Text(
                                                 text = "Sources: ${sc.evidenceSources.joinToString(", ")}",
-                                                color = Color(0xFF64748B),
+                                                color = palette.textSecondary,
                                                 fontSize = 10.sp
                                             )
                                         }
                                     }
-                                    HorizontalDivider(color = Color(0x1AFFFFFF))
+                                    HorizontalDivider(color = palette.divider)
                                 }
                             }
                         }
@@ -455,7 +472,7 @@ fun TrustScoreExplanationScreen(
                         )
                         Text(
                             text = "WHY THIS SCORE?",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -464,8 +481,8 @@ fun TrustScoreExplanationScreen(
 
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -474,7 +491,7 @@ fun TrustScoreExplanationScreen(
                         ) {
                             Text(
                                 text = effectiveSummary,
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 13.sp,
                                 lineHeight = 18.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -483,7 +500,7 @@ fun TrustScoreExplanationScreen(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = analysisResult!!.reasons.joinToString(" • "),
-                                    color = Color(0xFF94A3B8),
+                                    color = palette.textSecondary,
                                     fontSize = 11.sp,
                                     lineHeight = 16.sp
                                 )
@@ -493,9 +510,10 @@ fun TrustScoreExplanationScreen(
                 }
             }
 
-            // 4. Section 2: "Score Breakdown Indicators"
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 4. Section 2: "Score Breakdown Indicators" (only shown when factual evidence & score exist)
+            if (!isInsufficient) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "•• ",
@@ -505,7 +523,7 @@ fun TrustScoreExplanationScreen(
                         )
                         Text(
                             text = "SCORE BREAKDOWN INDICATORS",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -514,8 +532,8 @@ fun TrustScoreExplanationScreen(
 
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -556,6 +574,7 @@ fun TrustScoreExplanationScreen(
                     }
                 }
             }
+            }
 
             // 5. Section 3: "Evidence & References Analysis"
             item {
@@ -569,7 +588,7 @@ fun TrustScoreExplanationScreen(
                         )
                         Text(
                             text = "EVIDENCE & REFERENCES",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -579,7 +598,7 @@ fun TrustScoreExplanationScreen(
                     // Supporting Evidence Box
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                         border = BorderStroke(1.dp, HighTrustGreen.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -599,7 +618,7 @@ fun TrustScoreExplanationScreen(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = effectiveEvidence,
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 11.sp,
                                     lineHeight = 15.sp
                                 )
@@ -612,7 +631,7 @@ fun TrustScoreExplanationScreen(
                     if (!contradictingEv.isNullOrBlank()) {
                         Card(
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                             border = BorderStroke(1.dp, CoralWarningRed.copy(alpha = 0.6f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -632,7 +651,7 @@ fun TrustScoreExplanationScreen(
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = contradictingEv,
-                                        color = Color.White,
+                                        color = palette.textPrimary,
                                         fontSize = 11.sp,
                                         lineHeight = 15.sp
                                     )
@@ -644,7 +663,7 @@ fun TrustScoreExplanationScreen(
                     // Caveat / Suspicious Claims Box
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                         border = BorderStroke(1.dp, WarningYellow.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -664,7 +683,7 @@ fun TrustScoreExplanationScreen(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = effectiveCaveat,
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 11.sp,
                                     lineHeight = 15.sp
                                 )
@@ -677,7 +696,7 @@ fun TrustScoreExplanationScreen(
                     if (!limitations.isNullOrBlank()) {
                         Card(
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                             border = BorderStroke(1.dp, Color(0x33A78BFA)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -697,7 +716,7 @@ fun TrustScoreExplanationScreen(
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = limitations,
-                                        color = Color.White,
+                                        color = palette.textPrimary,
                                         fontSize = 11.sp,
                                         lineHeight = 15.sp
                                     )
@@ -706,33 +725,114 @@ fun TrustScoreExplanationScreen(
                         }
                     }
 
-                    // Fact-Checking Reference Box
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.Top,
-                            modifier = Modifier.padding(12.dp)
+                    // Fact-Checking Referenced Sources List
+                    val referencedSources = (analysisResult?.supportingSources ?: emptyList()) + (analysisResult?.contradictingSources ?: emptyList())
+                    if (referencedSources.isNotEmpty()) {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                            border = BorderStroke(1.dp, palette.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(text = "🌐 ", fontSize = 14.sp)
-                            Column {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Text(
-                                    text = "FACT-CHECK REFERENCE",
-                                    color = CyanAccent,
+                                    text = "REFERENCED SOURCES (TAP TO OPEN)",
+                                    color = palette.accentSecondary,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 0.5.sp
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = effectiveReference,
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                referencedSources.forEach { source ->
+                                    val targetUrl = source.url ?: source.domain
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = palette.surfaceBtn,
+                                        border = BorderStroke(1.dp, palette.cardBorder),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                if (!targetUrl.isNullOrBlank()) {
+                                                    val formattedUrl = when {
+                                                        targetUrl.startsWith("http://", ignoreCase = true) || targetUrl.startsWith("https://", ignoreCase = true) -> targetUrl
+                                                        targetUrl.startsWith("uploads/", ignoreCase = true) -> NetworkConfig.currentBaseUrl + targetUrl
+                                                        else -> "https://$targetUrl"
+                                                    }
+                                                    try { uriHandler.openUri(formattedUrl) } catch (_: Exception) {}
+                                                }
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = source.name,
+                                                    color = palette.textPrimary,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                if (!source.domain.isNullOrBlank()) {
+                                                    Text(
+                                                        text = "🔗 " + source.domain,
+                                                        color = palette.accentSecondary,
+                                                        fontSize = 10.sp
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0x2600E5FF),
+                                                border = BorderStroke(1.dp, Color(0x4D00E5FF))
+                                            ) {
+                                                Text(
+                                                    text = "${source.matchPercentage}%",
+                                                    color = CyanAccent,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // Fact-Checking Reference Fallback Box
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                            border = BorderStroke(1.dp, palette.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                modifier = Modifier.padding(12.dp)
+                            ) {
+                                Text(text = "🌐 ", fontSize = 14.sp)
+                                Column {
+                                    Text(
+                                        text = "FACT-CHECK REFERENCE",
+                                        color = palette.accentSecondary,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.5.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = effectiveReference,
+                                        color = palette.textPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -743,8 +843,8 @@ fun TrustScoreExplanationScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                    border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -753,13 +853,13 @@ fun TrustScoreExplanationScreen(
                     ) {
                         Box(modifier = Modifier.size(20.dp)) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawLockIcon(color = TealBright, strokeWidth = 3f)
+                                drawLockIcon(color = palette.accent, strokeWidth = 3f)
                             }
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Trust scores are probabilistic evaluations based on verified source history, peer-reviewed evidence, and language patterns. They are not absolute guarantees of truth.",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 11.sp,
                             lineHeight = 15.sp
                         )
@@ -775,7 +875,7 @@ fun TrustScoreExplanationScreen(
                 ) {
                     Button(
                         onClick = onViewReportClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -783,7 +883,7 @@ fun TrustScoreExplanationScreen(
                     ) {
                         Text(
                             text = "View Full Analytics Report",
-                            color = DarkNavyStart,
+                            color = palette.onAccent,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -791,8 +891,8 @@ fun TrustScoreExplanationScreen(
 
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
@@ -805,7 +905,7 @@ fun TrustScoreExplanationScreen(
                         ) {
                             Text(
                                 text = "Compare Independent Sources",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -826,6 +926,7 @@ fun IndicatorBarRow(
     barColor: Color,
     badgeText: String
 ) {
+    val palette = LocalAppPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -835,7 +936,7 @@ fun IndicatorBarRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
-                    color = Color.White,
+                    color = palette.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -857,7 +958,7 @@ fun IndicatorBarRow(
 
             Text(
                 text = "$percentage%",
-                color = Color.White,
+                color = palette.textPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -870,7 +971,7 @@ fun IndicatorBarRow(
                 .height(5.dp)
                 .clip(CircleShape),
             color = barColor,
-            trackColor = Color(0x331E293B)
+            trackColor = palette.divider
         )
     }
 }

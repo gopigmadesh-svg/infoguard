@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.network.repository.ProfileRepository
 import com.example.myapplication.data.network.repository.SessionManager
+import com.example.myapplication.ui.theme.LocalAppPalette
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -61,12 +62,13 @@ fun ProfileSetupScreen(
     onBackClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val palette = LocalAppPalette.current
     val isPreview = LocalInspectionMode.current
     val coroutineScope = rememberCoroutineScope()
     val sessionManager = remember { SessionManager(context) }
     val profileRepo = remember { ProfileRepository() }
 
-    val currentUserId = remember { if (sessionManager.currentUserId > 0) sessionManager.currentUserId else 1 }
+    val currentUserId = remember(sessionManager.currentUserId) { sessionManager.currentUserId }
     var name by remember { mutableStateOf(sessionManager.currentUserName.ifEmpty { "TruthLens User" }) }
     var bio by remember { mutableStateOf(sessionManager.currentUserBio) }
     var language by remember { mutableStateOf("English (US)") }
@@ -104,7 +106,7 @@ fun ProfileSetupScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -135,8 +137,8 @@ fun ProfileSetupScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable { onBackClick() }
@@ -146,7 +148,7 @@ fun ProfileSetupScreen(
                             modifier = Modifier.padding(10.dp)
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                             }
                         }
                     }
@@ -156,7 +158,7 @@ fun ProfileSetupScreen(
                     Column {
                         Text(
                             text = "Personalize Your Experience",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.5).sp
@@ -164,7 +166,7 @@ fun ProfileSetupScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Update your profile information and preferences.",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 12.sp,
                             lineHeight = 16.sp
                         )
@@ -177,7 +179,7 @@ fun ProfileSetupScreen(
                 Column {
                     Text(
                         text = "YOUR NAME",
-                        color = Color(0xFF94A3B8),
+                        color = palette.textSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp
@@ -190,18 +192,18 @@ fun ProfileSetupScreen(
                         leadingIcon = {
                             Box(modifier = Modifier.size(20.dp)) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawPersonIcon(color = CyanAccent, strokeWidth = 3f)
+                                    drawPersonIcon(color = palette.accentSecondary, strokeWidth = 3f)
                                 }
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyanAccent,
-                            unfocusedBorderColor = Color(0x33FFFFFF),
-                            focusedContainerColor = Color(0xFF0F172A),
-                            unfocusedContainerColor = Color(0xFF0F172A),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedBorderColor = palette.accentSecondary,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedContainerColor = palette.inputBg,
+                            unfocusedContainerColor = palette.inputBg,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -213,7 +215,7 @@ fun ProfileSetupScreen(
                 Column {
                     Text(
                         text = "BIO / ABOUT",
-                        color = Color(0xFF94A3B8),
+                        color = palette.textSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp
@@ -225,7 +227,7 @@ fun ProfileSetupScreen(
                         placeholder = {
                             Text(
                                 text = "Add a short bio or description...",
-                                color = Color(0xFF64748B),
+                                color = palette.textSecondary,
                                 fontSize = 13.sp
                             )
                         },
@@ -233,12 +235,12 @@ fun ProfileSetupScreen(
                         maxLines = 4,
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyanAccent,
-                            unfocusedBorderColor = Color(0x33FFFFFF),
-                            focusedContainerColor = Color(0xFF0F172A),
-                            unfocusedContainerColor = Color(0xFF0F172A),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedBorderColor = palette.accentSecondary,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedContainerColor = palette.inputBg,
+                            unfocusedContainerColor = palette.inputBg,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -250,7 +252,7 @@ fun ProfileSetupScreen(
                 Column {
                     Text(
                         text = "PREFERRED LANGUAGE",
-                        color = Color(0xFF94A3B8),
+                        color = palette.textSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp
@@ -263,18 +265,18 @@ fun ProfileSetupScreen(
                         leadingIcon = {
                             Box(modifier = Modifier.size(20.dp)) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawGlobeIcon(color = CyanAccent, strokeWidth = 3f)
+                                    drawGlobeIcon(color = palette.accentSecondary, strokeWidth = 3f)
                                 }
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyanAccent,
-                            unfocusedBorderColor = Color(0x33FFFFFF),
-                            focusedContainerColor = Color(0xFF0F172A),
-                            unfocusedContainerColor = Color(0xFF0F172A),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedBorderColor = palette.accentSecondary,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedContainerColor = palette.inputBg,
+                            unfocusedContainerColor = palette.inputBg,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -293,7 +295,7 @@ fun ProfileSetupScreen(
                         )
                         Text(
                             text = "MAIN INTERESTS",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -311,10 +313,10 @@ fun ProfileSetupScreen(
                             val isSelected = selectedInterests.contains(interest)
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) Color(0xFFF8FAFC) else Color(0xFF0F172A),
+                                color = if (isSelected) palette.accent else palette.cardBg,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isSelected) Color.White else Color(0x33FFFFFF)
+                                    if (isSelected) palette.accent else palette.cardBorder
                                 ),
                                 modifier = Modifier.clickable {
                                     if (isSelected) selectedInterests.remove(interest)
@@ -328,14 +330,14 @@ fun ProfileSetupScreen(
                                     if (isSelected) {
                                         Text(
                                             text = "✓ ",
-                                            color = DarkNavyStart,
+                                            color = palette.onAccent,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                     Text(
                                         text = interest,
-                                        color = if (isSelected) DarkNavyStart else Color.White,
+                                        color = if (isSelected) palette.onAccent else palette.textPrimary,
                                         fontSize = 12.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -352,13 +354,13 @@ fun ProfileSetupScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "•• ",
-                            color = TealBright,
+                            color = palette.accent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "PREFERRED CONTENT",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -417,7 +419,7 @@ fun ProfileSetupScreen(
                         )
                         Text(
                             text = "FACT-CHECKING PREFERENCES",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -427,8 +429,8 @@ fun ProfileSetupScreen(
                     // Misinformation Alert Toggle Card
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -439,14 +441,14 @@ fun ProfileSetupScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Misinformation Alert",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Receive real-time alerts for viral claims",
-                                    color = Color(0xFF94A3B8),
+                                    color = palette.textSecondary,
                                     fontSize = 11.sp
                                 )
                             }
@@ -454,10 +456,10 @@ fun ProfileSetupScreen(
                                 checked = alertEnabled,
                                 onCheckedChange = { alertEnabled = it },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = DarkNavyStart,
-                                    checkedTrackColor = TealBright,
-                                    uncheckedThumbColor = Color(0xFF94A3B8),
-                                    uncheckedTrackColor = Color(0xFF1E293B)
+                                    checkedThumbColor = palette.onAccent,
+                                    checkedTrackColor = palette.accent,
+                                    uncheckedThumbColor = palette.textSecondary,
+                                    uncheckedTrackColor = palette.surfaceBtn
                                 )
                             )
                         }
@@ -466,8 +468,8 @@ fun ProfileSetupScreen(
                     // Privacy First Info Card
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -476,21 +478,21 @@ fun ProfileSetupScreen(
                         ) {
                             Box(modifier = Modifier.size(24.dp)) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawLockIcon(color = TealBright, strokeWidth = 3f)
+                                    drawLockIcon(color = palette.accent, strokeWidth = 3f)
                                 }
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
                                     text = "Privacy First",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Your preferences are stored locally and can be updated anytime.",
-                                    color = Color(0xFF94A3B8),
+                                    color = palette.textSecondary,
                                     fontSize = 11.sp,
                                     lineHeight = 15.sp
                                 )
@@ -532,7 +534,7 @@ fun ProfileSetupScreen(
                             onSavePreferences()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -540,14 +542,14 @@ fun ProfileSetupScreen(
                 ) {
                     if (isSaving) {
                         CircularProgressIndicator(
-                            color = DarkNavyStart,
+                            color = palette.onAccent,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(22.dp)
                         )
                     } else {
                         Text(
                             text = "Save Preferences",
-                            color = DarkNavyStart,
+                            color = palette.onAccent,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -566,10 +568,11 @@ fun ContentCard(
     onSelect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalAppPalette.current
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) Color(0xFFE0F2FE) else Color(0xFF0F172A),
-        border = BorderStroke(1.dp, if (isSelected) CyanAccent else Color(0x33FFFFFF)),
+        color = if (isSelected) palette.accent else palette.cardBg,
+        border = BorderStroke(1.dp, if (isSelected) palette.accent else palette.cardBorder),
         modifier = modifier
             .height(72.dp)
             .clickable { onSelect() }
@@ -583,7 +586,7 @@ fun ContentCard(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = title,
-                color = if (isSelected) DarkNavyStart else Color.White,
+                color = if (isSelected) palette.onAccent else palette.textPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )

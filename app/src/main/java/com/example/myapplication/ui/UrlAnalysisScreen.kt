@@ -46,8 +46,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.data.network.client.NetworkConfig
 import com.example.myapplication.data.network.model.AnalysisResultDto
 import com.example.myapplication.data.network.model.PageSignalDto
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun UrlAnalysisScreen(
@@ -59,6 +61,7 @@ fun UrlAnalysisScreen(
     onCopyLinkClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val palette = LocalAppPalette.current
     var urlInput by remember(initialUrl, analysisResult) {
         mutableStateOf(
             analysisResult?.effectiveUrl
@@ -107,7 +110,7 @@ fun UrlAnalysisScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -115,7 +118,7 @@ fun UrlAnalysisScreen(
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x2000E5FF), Color.Transparent),
+                    colors = listOf(palette.accent.copy(alpha = 0.14f), Color.Transparent),
                     center = Offset(size.width * 0.5f, size.height * 0.20f),
                     radius = size.width * 0.75f
                 ),
@@ -142,8 +145,8 @@ fun UrlAnalysisScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .size(42.dp)
                                 .clickable { onBackClick() }
@@ -153,7 +156,7 @@ fun UrlAnalysisScreen(
                                 modifier = Modifier.padding(10.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                    drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                                 }
                             }
                         }
@@ -163,7 +166,7 @@ fun UrlAnalysisScreen(
                         Column {
                             Text(
                                 text = "URL Analysis",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp
@@ -171,7 +174,7 @@ fun UrlAnalysisScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Inspect a web page before trusting or sharing it.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -180,8 +183,8 @@ fun UrlAnalysisScreen(
                     // Copy Link / Share Button
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable {
@@ -209,8 +212,8 @@ fun UrlAnalysisScreen(
                 item {
                     Card(
                         shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -220,7 +223,7 @@ fun UrlAnalysisScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "WEBSITE OR ARTICLE LINK",
-                                    color = CyanAccent,
+                                    color = palette.accent,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 1.sp
@@ -233,19 +236,19 @@ fun UrlAnalysisScreen(
                                 placeholder = {
                                     Text(
                                         text = "https://example.com/article...",
-                                        color = Color(0xFF64748B),
+                                        color = palette.textSecondary,
                                         fontSize = 13.sp
                                     )
                                 },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = CyanAccent,
-                                    unfocusedBorderColor = Color(0x3300E5FF),
-                                    focusedContainerColor = Color(0xFF1E293B),
-                                    unfocusedContainerColor = Color(0xFF1E293B),
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White
+                                    focusedBorderColor = palette.accent,
+                                    unfocusedBorderColor = palette.cardBorder,
+                                    focusedContainerColor = palette.inputBg,
+                                    unfocusedContainerColor = palette.inputBg,
+                                    focusedTextColor = palette.textPrimary,
+                                    unfocusedTextColor = palette.textPrimary
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -258,8 +261,8 @@ fun UrlAnalysisScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
-                    border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -270,14 +273,14 @@ fun UrlAnalysisScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = Color(0x332DD4BF),
-                            border = BorderStroke(1.dp, Color(0x662DD4BF)),
+                            color = palette.accentSecondary.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, palette.accentSecondary.copy(alpha = 0.45f)),
                             modifier = Modifier.size(54.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = initials,
-                                    color = TealBright,
+                                    color = palette.accentSecondary,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
@@ -289,12 +292,12 @@ fun UrlAnalysisScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0x2600E5FF),
-                                border = BorderStroke(1.dp, Color(0x4D00E5FF))
+                                color = palette.accent.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f))
                             ) {
                                 Text(
                                     text = (analysisResult?.sourceCredibility ?: "WEB OUTLET").uppercase(),
-                                    color = CyanAccent,
+                                    color = palette.accent,
                                     fontSize = 8.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 0.5.sp,
@@ -306,7 +309,7 @@ fun UrlAnalysisScreen(
 
                             Text(
                                 text = if (urlInput.isNotBlank()) urlInput else "Enter a website link above",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -348,7 +351,7 @@ fun UrlAnalysisScreen(
                 item {
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                         border = BorderStroke(1.dp, scoreColor.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -386,7 +389,7 @@ fun UrlAnalysisScreen(
 
                             Text(
                                 text = analysisResult.summary,
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 13.sp,
                                 lineHeight = 18.sp
                             )
@@ -395,7 +398,7 @@ fun UrlAnalysisScreen(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Evidence Basis: ${analysisResult.evidenceSupportingScore}",
-                                    color = Color(0xFF94A3B8),
+                                    color = palette.textSecondary,
                                     fontSize = 11.sp,
                                     lineHeight = 15.sp
                                 )
@@ -411,13 +414,13 @@ fun UrlAnalysisScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "•• ",
-                            color = TealBright,
+                            color = palette.accentSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "PAGE SIGNALS",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -426,8 +429,8 @@ fun UrlAnalysisScreen(
 
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -497,8 +500,8 @@ fun UrlAnalysisScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                    border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -507,13 +510,13 @@ fun UrlAnalysisScreen(
                     ) {
                         Box(modifier = Modifier.size(20.dp)) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawLockIcon(color = TealBright, strokeWidth = 3f)
+                                drawLockIcon(color = palette.accentSecondary, strokeWidth = 3f)
                             }
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Content analysis evaluates domain history, author disclosures, and network trust metrics.",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 11.sp,
                             lineHeight = 15.sp
                         )
@@ -528,7 +531,7 @@ fun UrlAnalysisScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = onViewFullReportClick,
-                            colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -538,7 +541,7 @@ fun UrlAnalysisScreen(
                                 Text(text = "📊 ", fontSize = 16.sp)
                                 Text(
                                     text = "View Full Report",
-                                    color = DarkNavyStart,
+                                    color = palette.onAccent,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -550,16 +553,16 @@ fun UrlAnalysisScreen(
                                 urlInput = ""
                                 onAnalyzePageClick("")
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0x2600E5FF)),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent.copy(alpha = 0.14f)),
                             shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, CyanAccent),
+                            border = BorderStroke(1.dp, palette.accent),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
                         ) {
                             Text(
                                 text = "Check Another URL",
-                                color = CyanAccent,
+                                color = palette.accent,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -572,10 +575,15 @@ fun UrlAnalysisScreen(
                             if (trimmed.isBlank()) {
                                 Toast.makeText(context, "Please enter a website or article URL.", Toast.LENGTH_SHORT).show()
                             } else {
-                                onAnalyzePageClick(trimmed)
+                                val normalized = if (!trimmed.contains("://")) "https://$trimmed" else trimmed
+                                if (NetworkConfig.isValidWebUrl(normalized)) {
+                                    onAnalyzePageClick(normalized)
+                                } else {
+                                    Toast.makeText(context, "Please enter a valid http:// or https:// web address (e.g., https://bbc.com/news).", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -585,7 +593,7 @@ fun UrlAnalysisScreen(
                             Text(text = "⚡ ", fontSize = 16.sp)
                             Text(
                                 text = "Analyze This Page",
-                                color = DarkNavyStart,
+                                color = palette.onAccent,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -606,6 +614,7 @@ fun PageSignalRow(
     subtitle: String,
     iconBgColor: Color
 ) {
+    val palette = LocalAppPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -630,14 +639,14 @@ fun PageSignalRow(
             Column {
                 Text(
                     text = title,
-                    color = Color.White,
+                    color = palette.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    color = Color(0xFF94A3B8),
+                    color = palette.textSecondary,
                     fontSize = 11.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -647,7 +656,7 @@ fun PageSignalRow(
 
         Text(
             text = "›",
-            color = Color(0xFF64748B),
+            color = palette.textSecondary,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold
         )

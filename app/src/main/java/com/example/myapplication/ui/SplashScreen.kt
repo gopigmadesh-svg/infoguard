@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.ui.theme.LocalAppPalette
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -63,6 +64,7 @@ val GlassBorder = Color(0x4D00E5FF)
 fun SplashScreen(
     onSplashFinished: () -> Unit = {}
 ) {
+    val palette = LocalAppPalette.current
     val isPreview = LocalInspectionMode.current
 
     // Entrance Animations
@@ -120,11 +122,11 @@ fun SplashScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(
-                        DarkBackgroundStart,
-                        DarkBackgroundMid,
-                        DarkBackgroundEnd
-                    )
+                    colors = if (palette.isDark) {
+                        palette.bgColors
+                    } else {
+                        palette.bgColors
+                    }
                 )
             )
     ) {
@@ -214,14 +216,14 @@ fun SplashScreen(
                 Column {
                     Text(
                         text = "TruthLens",
-                        color = Color.White,
+                        color = palette.textPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp
                     )
                     Text(
                         text = "MISINFORMATION CHECKER",
-                        color = CyanAccent,
+                        color = palette.accentSecondary,
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp
@@ -303,7 +305,7 @@ fun SplashScreen(
                     text = "TruthLens",
                     fontSize = 40.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
+                    color = palette.textPrimary,
                     letterSpacing = (-0.5).sp
                 )
 
@@ -314,7 +316,7 @@ fun SplashScreen(
                     text = "MISINFORMATION CHECKER",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = CyanAccent,
+                    color = palette.accentSecondary,
                     letterSpacing = 2.2.sp
                 )
 

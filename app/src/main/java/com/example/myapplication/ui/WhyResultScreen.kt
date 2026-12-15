@@ -37,12 +37,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.network.model.AnalysisResultDto
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun WhyResultScreen(
     analysisResult: AnalysisResultDto? = null,
     onBackClick: () -> Unit = {}
 ) {
+    val palette = LocalAppPalette.current
     val isInsufficient = analysisResult?.isInsufficientEvidence == true ||
         analysisResult?.trustScore == null ||
         (analysisResult?.verdict?.contains("Further", ignoreCase = true) == true) ||
@@ -53,7 +55,11 @@ fun WhyResultScreen(
         ?: analysisResult?.content?.ifEmpty { null }
         ?: "\"Scientists Discover Miracle Cure for All Diseases\""
     val rawVerdict = analysisResult?.verdict ?: ""
-    val isFalse = rawVerdict.contains("False", ignoreCase = true) || rawVerdict.contains("Fake", ignoreCase = true) || effectiveScore <= 35
+    val isFalse = !isInsufficient && (
+        rawVerdict.contains("False", ignoreCase = true) ||
+        rawVerdict.contains("Fake", ignoreCase = true) ||
+        (rawVerdict.isBlank() && effectiveScore <= 35)
+    )
     val isMisleading = !isFalse && (
         rawVerdict.contains("Misleading", ignoreCase = true) ||
         rawVerdict.contains("Partial", ignoreCase = true) ||
@@ -89,7 +95,7 @@ fun WhyResultScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -122,8 +128,8 @@ fun WhyResultScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable { onBackClick() }
@@ -133,7 +139,7 @@ fun WhyResultScreen(
                             modifier = Modifier.padding(10.dp)
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                             }
                         }
                     }
@@ -143,7 +149,7 @@ fun WhyResultScreen(
                     Column {
                         Text(
                             text = "Why This Result?",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.5).sp
@@ -151,7 +157,7 @@ fun WhyResultScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "A transparent breakdown of the analysis.",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -162,7 +168,7 @@ fun WhyResultScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
+                    colors = CardDefaults.cardColors(containerColor = palette.elevatedCardBg),
                     border = BorderStroke(1.dp, verdictColor.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -191,7 +197,7 @@ fun WhyResultScreen(
 
                             Text(
                                 text = if (isInsufficient) "Insufficient Evidence" else "$effectiveScore% trust score",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 10.sp
                             )
                         }
@@ -200,7 +206,7 @@ fun WhyResultScreen(
 
                         Text(
                             text = "\"$effectiveTitle\"",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 18.sp
@@ -214,7 +220,7 @@ fun WhyResultScreen(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(CircleShape)
-                                .background(Color(0x331E293B))
+                                .background(palette.divider)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -244,7 +250,7 @@ fun WhyResultScreen(
                     }
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                         border = BorderStroke(1.dp, riskCardColor.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -262,14 +268,14 @@ fun WhyResultScreen(
                                 )
                                 Text(
                                     text = analysisResult?.riskLevel ?: "Evaluated",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
                             Text(
                                 text = analysisResult?.riskExplanation ?: "Evaluated against public news wires, registries, and fact-checking archives.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp
                             )
@@ -291,7 +297,7 @@ fun WhyResultScreen(
                             )
                             Text(
                                 text = "COMPOUND CLAIM DECOMPOSITION",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.2.sp
@@ -300,8 +306,8 @@ fun WhyResultScreen(
 
                         Card(
                             shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -337,7 +343,7 @@ fun WhyResultScreen(
                                         }
                                         Text(
                                             text = sc.statement,
-                                            color = Color.White,
+                                            color = palette.textPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             lineHeight = 16.sp
@@ -345,12 +351,12 @@ fun WhyResultScreen(
                                         if (sc.evidenceSources.isNotEmpty()) {
                                             Text(
                                                 text = "Sources: ${sc.evidenceSources.joinToString(", ")}",
-                                                color = Color(0xFF64748B),
+                                                color = palette.textSecondary,
                                                 fontSize = 10.sp
                                             )
                                         }
                                     }
-                                    HorizontalDivider(color = Color(0x1AFFFFFF))
+                                    HorizontalDivider(color = palette.divider)
                                 }
                             }
                         }
@@ -406,7 +412,7 @@ fun WhyResultScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = summaryText,
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 12.sp,
                             lineHeight = 18.sp
                         )
@@ -426,7 +432,7 @@ fun WhyResultScreen(
                         )
                         Text(
                             text = "WHAT TO VERIFY",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -435,8 +441,8 @@ fun WhyResultScreen(
 
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -463,10 +469,11 @@ fun BreakdownCategoryCard(
     iconEmoji: String,
     iconBgColor: Color
 ) {
+    val palette = LocalAppPalette.current
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+        border = BorderStroke(1.dp, palette.cardBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -495,14 +502,14 @@ fun BreakdownCategoryCard(
                 Column {
                     Text(
                         text = title,
-                        color = Color.White,
+                        color = palette.textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = subtitle,
-                        color = Color(0xFF94A3B8),
+                        color = palette.textSecondary,
                         fontSize = 11.sp,
                         lineHeight = 15.sp
                     )
@@ -513,7 +520,7 @@ fun BreakdownCategoryCard(
 
             Text(
                 text = "›",
-                color = Color(0xFF64748B),
+                color = palette.textSecondary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -523,6 +530,7 @@ fun BreakdownCategoryCard(
 
 @Composable
 fun VerifyCheckRow(text: String) {
+    val palette = LocalAppPalette.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
@@ -544,7 +552,7 @@ fun VerifyCheckRow(text: String) {
 
         Text(
             text = text,
-            color = Color.White,
+            color = palette.textPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )

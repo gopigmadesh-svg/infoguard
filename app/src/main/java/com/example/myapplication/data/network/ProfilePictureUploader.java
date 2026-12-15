@@ -11,6 +11,8 @@ import android.provider.OpenableColumns;
 import android.util.Log;
 
 import com.example.myapplication.data.network.client.NetworkConfig;
+import com.example.myapplication.data.network.client.RetrofitClient;
+import com.example.myapplication.data.network.repository.SessionManager;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -102,133 +104,152 @@ public class ProfilePictureUploader {
             return;
         }
 
-        ContentResolver contentResolver = context.getContentResolver();
+        Context appContext = context.getApplicationContext();
+        ContentResolver contentResolver = appContext.getContentResolver();
 
-        // 1. Determine MIME type and file name
-        String mimeType = contentResolver.getType(imageUri);
-        if (mimeType == null || !mimeType.startsWith("image/")) {
-            mimeType = "image/jpeg";
-        }
-
-        String fileName = queryFileName(contentResolver, imageUri);
-        if (fileName == null || fileName.isEmpty()) {
-            fileName = "profile_image_" + System.currentTimeMillis() + ".jpg";
-        }
-
-        // 2. Read bytes into memory with size validation (5 MB limit)
-        byte[] fileBytes;
-        try {
-            fileBytes = readBytesFromUri(contentResolver, imageUri);
-        } catch (IOException e) {
-            Log.e(TAG, "Error reading image bytes", e);
-            if (callback != null) {
-                mainHandler.post(() -> callback.onError("Failed to read image file: " + e.getMessage()));
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            // 1. Determine MIME type and safe matching file extension
+            String mimeType = contentResolver.getType(imageUri);
+            if (mimeType == null || !mimeType.toLowerCase().startsWith("image/")) {
+                mimeType = "image/jpeg";
+            } else {
+                mimeType = mimeType.toLowerCase();
             }
-            return;
-        }
-
-        if (fileBytes == null || fileBytes.length == 0) {
-            if (callback != null) {
-                mainHandler.post(() -> callback.onError("Image file is empty."));
+            String expectedExt;
+            if (mimeType.contains("png")) {
+                expectedExt = ".png";
+            } else if (mimeType.contains("webp")) {
+                expectedExt = ".webp";
+            } else {
+                expectedExt = ".jpg";
+                mimeType = "image/jpeg";
             }
-            return;
-        }
 
-        long maxSizeBytes = 5 * 1024 * 1024; // 5 MB
-        if (fileBytes.length > maxSizeBytes) {
-            if (callback != null) {
-                mainHandler.post(() -> callback.onError("Image file exceeds maximum limit of 5 MB."));
+            String fileName = queryFileName(contentResolver, imageUri);
+            if (fileName == null || fileName.trim().isEmpty()) {
+                fileName = "profile_image_" + System.currentTimeMillis() + expectedExt;
+            } else {
+                String lowerName = fileName.toLowerCase();
+                if (!lowerName.endsWith(".jpg") && !lowerName.endsWith(".jpeg")
+                        && !lowerName.endsWith(".png") && !lowerName.endsWith(".webp")) {
+                    fileName = fileName + expectedExt;
+                }
             }
-            return;
-        }
 
-        // 3. Build Multipart request body
-        MediaType mediaType = MediaType.parse(mimeType);
-        RequestBody fileRequestBody = RequestBody.create(mediaType, fileBytes);
-
-        // Wrap with progress reporting
-        RequestBody progressRequestBody = new ProgressRequestBody(fileRequestBody, (bytesWritten, contentLength) -> {
-            int progress = (int) (100 * bytesWritten / contentLength);
-            if (callback != null) {
-                mainHandler.post(() -> callback.onProgress(progress));
-            }
-        });
-
-        MultipartBody.Builder bodyBuilder = new MultipartBody.Builder()
-                .setType(MultipartBody.FORM)
-                .addFormDataPart("profile_picture", fileName, progressRequestBody);
-
-        if (userId > 0) {
-            bodyBuilder.addFormDataPart("user_id", String.valueOf(userId));
-        }
-        if (email != null && !email.trim().isEmpty()) {
-            bodyBuilder.addFormDataPart("email", email.trim());
-        }
-
-        MultipartBody requestBody = bodyBuilder.build();
-
-        // 4. Configure OkHttpClient
-        OkHttpClient client = new OkHttpClient.Builder()
-                .connectTimeout(30, TimeUnit.SECONDS)
-                .writeTimeout(30, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .build();
-
-        Request request = new Request.Builder()
-                .url(uploadUrl)
-                .post(requestBody)
-                .addHeader("Accept", "application/json")
-                .build();
-
-        // 5. Execute Asynchronous Call
-        client.newCall(request).enqueue(new Callback() {
-            @Override
-            public void onFailure(Call call, IOException e) {
-                Log.e(TAG, "Network call failed", e);
+            // 2. Read bytes into memory with strict 5 MB streaming guard
+            byte[] fileBytes;
+            long maxSizeBytes = 5 * 1024 * 1024; // 5 MB
+            try {
+                fileBytes = readBytesFromUri(contentResolver, imageUri, maxSizeBytes);
+            } catch (IOException e) {
+                Log.e(TAG, "Error reading image bytes", e);
                 if (callback != null) {
-                    mainHandler.post(() -> callback.onError("Network connection error: " + e.getLocalizedMessage()));
+                    mainHandler.post(() -> callback.onError(e.getMessage() != null ? e.getMessage() : "Failed to read image file."));
                 }
+                return;
             }
 
-            @Override
-            public void onResponse(Call call, Response response) throws IOException {
-                String responseBody = response.body() != null ? response.body().string() : "";
-                Log.d(TAG, "Server response: " + responseBody);
+            if (fileBytes == null || fileBytes.length == 0) {
+                if (callback != null) {
+                    mainHandler.post(() -> callback.onError("Image file is empty."));
+                }
+                return;
+            }
 
-                try {
-                    JSONObject json = new JSONObject(responseBody);
-                    boolean success = json.optBoolean("success", false);
-                    String message = json.optString("message", "Unknown server response");
-                    String profilePictureUrl = json.optString("profile_picture_url", "");
+            // 3. Build Multipart request body
+            MediaType mediaType = MediaType.parse(mimeType);
+            RequestBody fileRequestBody = RequestBody.create(mediaType, fileBytes);
 
-                    // Fallback to data object if needed
-                    if (profilePictureUrl.isEmpty() && json.has("data")) {
-                        JSONObject dataObj = json.optJSONObject("data");
-                        if (dataObj != null) {
-                            profilePictureUrl = dataObj.optString("profile_picture_url", "");
-                        }
-                    }
+            // Wrap with progress reporting
+            RequestBody progressRequestBody = new ProgressRequestBody(fileRequestBody, (bytesWritten, contentLength) -> {
+                int progress = contentLength > 0 ? (int) (100 * bytesWritten / contentLength) : 0;
+                if (callback != null) {
+                    mainHandler.post(() -> callback.onProgress(progress));
+                }
+            });
 
-                    if (success && !profilePictureUrl.isEmpty()) {
-                        // Persist in local storage
-                        saveSavedProfilePicture(context, profilePictureUrl);
+            MultipartBody.Builder bodyBuilder = new MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("profile_picture", fileName, progressRequestBody);
 
-                        final String finalUrl = profilePictureUrl;
-                        if (callback != null) {
-                            mainHandler.post(() -> callback.onSuccess(finalUrl));
-                        }
-                    } else {
-                        if (callback != null) {
-                            mainHandler.post(() -> callback.onError(message));
-                        }
-                    }
-                } catch (JSONException e) {
-                    Log.e(TAG, "JSON parsing error", e);
+            if (userId > 0) {
+                bodyBuilder.addFormDataPart("user_id", String.valueOf(userId));
+            }
+            if (email != null && !email.trim().isEmpty()) {
+                bodyBuilder.addFormDataPart("email", email.trim());
+            }
+
+            MultipartBody requestBody = bodyBuilder.build();
+
+            // 4. Reuse shared OkHttpClient connection pool and attach auth headers
+            OkHttpClient client = RetrofitClient.INSTANCE.getOkHttpClient();
+
+            String authToken = NetworkConfig.INSTANCE.getCurrentAuthToken();
+            if (authToken == null || authToken.trim().isEmpty()) {
+                SessionManager sessionManager = new SessionManager(appContext);
+                authToken = sessionManager.getAuthToken();
+            }
+
+            Request.Builder requestBuilder = new Request.Builder()
+                    .url(uploadUrl)
+                    .post(requestBody)
+                    .addHeader("Accept", "application/json")
+                    .addHeader("X-Tunnel-Skip-Anti-Abuse", "true")
+                    .addHeader("ngrok-skip-browser-warning", "true");
+            if (authToken != null && !authToken.trim().isEmpty()) {
+                requestBuilder.addHeader("Authorization", "Bearer " + authToken.trim());
+                requestBuilder.addHeader("X-Auth-Token", authToken.trim());
+            }
+            Request request = requestBuilder.build();
+
+            // 5. Execute Asynchronous Call
+            client.newCall(request).enqueue(new Callback() {
+                @Override
+                public void onFailure(Call call, IOException e) {
+                    Log.e(TAG, "Network call failed", e);
                     if (callback != null) {
-                        mainHandler.post(() -> callback.onError("Server returned invalid response (HTTP " + response.code() + ")"));
+                        mainHandler.post(() -> callback.onError("Network connection error: " + e.getLocalizedMessage()));
                     }
                 }
-            }
+
+                @Override
+                public void onResponse(Call call, Response response) throws IOException {
+                    String responseBody = response.body() != null ? response.body().string() : "";
+                    Log.d(TAG, "Server response: " + responseBody);
+
+                    try {
+                        JSONObject json = new JSONObject(responseBody);
+                        boolean success = json.optBoolean("success", false);
+                        String message = json.optString("message", "Unknown server response");
+                        String profilePictureUrl = json.optString("profile_picture_url", "");
+
+                        if (profilePictureUrl.isEmpty() && json.has("data")) {
+                            JSONObject dataObj = json.optJSONObject("data");
+                            if (dataObj != null) {
+                                profilePictureUrl = dataObj.optString("profile_picture_url", "");
+                            }
+                        }
+
+                        if (success && !profilePictureUrl.isEmpty()) {
+                            saveSavedProfilePicture(appContext, profilePictureUrl);
+
+                            final String finalUrl = profilePictureUrl;
+                            if (callback != null) {
+                                mainHandler.post(() -> callback.onSuccess(finalUrl));
+                            }
+                        } else {
+                            if (callback != null) {
+                                mainHandler.post(() -> callback.onError(message));
+                            }
+                        }
+                    } catch (JSONException e) {
+                        Log.e(TAG, "JSON parsing error", e);
+                        if (callback != null) {
+                            mainHandler.post(() -> callback.onError("Server returned invalid response (HTTP " + response.code() + ")"));
+                        }
+                    }
+                }
+            });
         });
     }
 
@@ -263,15 +284,20 @@ public class ProfilePictureUploader {
         return null;
     }
 
-    // Helper: Read InputStream into byte array
-    private static byte[] readBytesFromUri(ContentResolver resolver, Uri uri) throws IOException {
+    // Helper: Read InputStream into byte array with bounded size limit
+    private static byte[] readBytesFromUri(ContentResolver resolver, Uri uri, long maxBytes) throws IOException {
         InputStream inputStream = resolver.openInputStream(uri);
         if (inputStream == null) return null;
         ByteArrayOutputStream byteBuffer = new ByteArrayOutputStream();
-        byte[] buffer = new byte[4096];
+        byte[] buffer = new byte[8192];
         int len;
+        long total = 0;
         try {
             while ((len = inputStream.read(buffer)) != -1) {
+                total += len;
+                if (total > maxBytes) {
+                    throw new IOException("Image file exceeds maximum limit of 5 MB.");
+                }
                 byteBuffer.write(buffer, 0, len);
             }
             return byteBuffer.toByteArray();

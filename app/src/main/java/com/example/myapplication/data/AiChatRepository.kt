@@ -8,17 +8,23 @@ import com.example.myapplication.data.network.client.RetrofitClient
 import com.example.myapplication.data.network.model.AiChatHistoryItem
 import com.example.myapplication.data.network.model.AiChatRequest
 import com.example.myapplication.data.network.model.AiChatResponseData
+import com.example.myapplication.data.network.model.AiConversationDetailDto
+import com.example.myapplication.data.network.model.AiConversationSummaryDto
+import com.example.myapplication.data.network.model.ApiResponse
+import com.example.myapplication.data.network.model.DeleteAiConversationRequest
+import com.example.myapplication.data.network.model.RenameAiConversationRequest
+import com.google.gson.reflect.TypeToken
 import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 
 /**
  * AI Providers supported by TruthLens
  */
 enum class AiProvider {
     LOCAL_SLM,
-    GEMINI,
-    OPENAI
+    LOCAL_ML
 }
 
 /**
@@ -40,29 +46,13 @@ enum class AiModelOption(
         badge = "Offline / Local",
         description = "On-device/local Qwen 2.5 1.5B model running strictly on CPU with zero cloud API dependency"
     ),
-    GEMINI_31_FLASH_LITE(
-        id = "gemini-3.1-flash-lite",
-        displayName = "Gemini 3.1 Flash-Lite",
-        provider = "gemini",
-        modelCode = "gemini-3.1-flash-lite",
-        badge = "Active (Fast)",
-        description = "High-speed, live Gemini reasoning for fact-checking & misinformation detection"
-    ),
-    GEMINI_35_FLASH(
-        id = "gemini-3.5-flash",
-        displayName = "Gemini 3.5 Flash",
-        provider = "gemini",
-        modelCode = "gemini-3.5-flash",
-        badge = "Deep Reasoning",
-        description = "Advanced reasoning, cross-source synthesis & bias analysis"
-    ),
-    OPENAI_GPT4O_MINI(
-        id = "gpt-4o-mini",
-        displayName = "GPT-4o Mini",
-        provider = "openai",
-        modelCode = "gpt-4o-mini",
-        badge = "OpenAI",
-        description = "Lightweight OpenAI intelligence for digital claim verification"
+    TRUTHLENS_LOCAL_ML(
+        id = "truthlens-ml",
+        displayName = "TruthLens Local ML & Evidence Engine",
+        provider = "local_ml",
+        modelCode = "tfidf-logistic-regression",
+        badge = "Local NLP",
+        description = "Trained TF-IDF + Logistic Regression model & real-time multi-source evidence synthesizer"
     );
 
     companion object {
@@ -117,10 +107,10 @@ data class ChatHistoryMessage(
 /**
  * Secure AI Chat Repository for TruthLens.
  * 
- * SECURITY ARCHITECTURE:
- * - API keys are NEVER handled on the Android client.
- * - All AI requests are securely proxied through the TruthLens PHP backend (ai_chat.php).
- * - Backend server communicates with Gemini / OpenAI using server-side configuration.
+ * LOCAL AI ARCHITECTURE:
+ * - Zero cloud AI API keys required.
+ * - All AI requests are handled securely by the local TruthLens backend (ai_chat.php)
+ * - Communicates directly with local Qwen 2.5 1.5B SLM and trained local ML engine.
  */
 object AiChatRepository {
 
@@ -137,15 +127,13 @@ object AiChatRepository {
     var apiKey: String = ""
     var selectedProvider: AiProvider
         get() = when (selectedModel.provider) {
-            "openai" -> AiProvider.OPENAI
-            "local_slm" -> AiProvider.LOCAL_SLM
-            else -> AiProvider.GEMINI
+            "local_ml" -> AiProvider.LOCAL_ML
+            else -> AiProvider.LOCAL_SLM
         }
         set(value) {
             selectedModel = when (value) {
-                AiProvider.OPENAI -> AiModelOption.OPENAI_GPT4O_MINI
+                AiProvider.LOCAL_ML -> AiModelOption.TRUTHLENS_LOCAL_ML
                 AiProvider.LOCAL_SLM -> AiModelOption.TRUTHLENS_LOCAL_SLM
-                AiProvider.GEMINI -> AiModelOption.GEMINI_31_FLASH_LITE
             }
         }
     var customBackendUrl: String = ""
@@ -154,19 +142,14 @@ object AiChatRepository {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val savedModelId = prefs.getString(KEY_SELECTED_MODEL, AiModelOption.TRUTHLENS_LOCAL_SLM.id) ?: AiModelOption.TRUTHLENS_LOCAL_SLM.id
         val savedFocusId = prefs.getString(KEY_SELECTED_FOCUS, AiVerificationFocus.FACT_CHECK.id) ?: AiVerificationFocus.FACT_CHECK.id
-        val savedBaseUrl = prefs.getString(KEY_CUSTOM_BASE_URL, null)
+        val savedBaseUrl = NetworkConfig.loadSavedBaseUrl(context)
 
         if (!savedBaseUrl.isNullOrBlank()) {
             customBackendUrl = savedBaseUrl
             RetrofitClient.updateBaseUrl(savedBaseUrl)
         }
         
-        // Auto-migrate legacy deprecated model identifiers to active Gemini 3.1 Flash-Lite
-        selectedModel = if (savedModelId.contains("gemini-1.5") || savedModelId.contains("gemini-2.0") || savedModelId.contains("gemini-pro")) {
-            AiModelOption.GEMINI_31_FLASH_LITE
-        } else {
-            AiModelOption.fromId(savedModelId)
-        }
+        selectedModel = AiModelOption.fromId(savedModelId)
         selectedFocus = AiVerificationFocus.fromId(savedFocusId)
     }
 
@@ -177,35 +160,43 @@ object AiChatRepository {
         prefs.edit().apply {
             putString(KEY_SELECTED_MODEL, model.id)
             putString(KEY_SELECTED_FOCUS, focus.id)
-            if (!customUrl.isNullOrBlank()) {
-                customBackendUrl = customUrl
-                RetrofitClient.updateBaseUrl(customUrl)
-                putString(KEY_CUSTOM_BASE_URL, customUrl)
-            }
             apply()
+        }
+        if (!customUrl.isNullOrBlank()) {
+            if (NetworkConfig.saveCustomBaseUrl(context, customUrl)) {
+                customBackendUrl = NetworkConfig.currentBaseUrl
+                RetrofitClient.updateBaseUrl(NetworkConfig.currentBaseUrl)
+            }
         }
     }
 
     /**
-     * Sends message to TruthLens secure backend AI service.
-     * Never returns a fake AI response when the server is unreachable;
-     * returns a clear, actionable connection error instead.
+     * Sends message to TruthLens local backend AI service.
      */
     suspend fun fetchAiResponse(
         history: List<ChatHistoryMessage>,
         userMessage: String,
-        userId: Int? = null
+        userId: Int? = null,
+        conversationId: String? = null,
+        conversationTitle: String? = null,
+        userMsgId: String? = null,
+        assistantMsgId: String? = null,
+        userTimestamp: String? = null
     ): String = withContext(Dispatchers.IO) {
         val trimmedMessage = userMessage.trim()
         if (trimmedMessage.isBlank()) {
             return@withContext "Please type a message before sending."
         }
 
-        // Map recent history turns (last 8)
-        val historyItems = history.takeLast(8).map {
+        // Map compact recent history turns (last 4, trimmed to keep CPU prefill fast)
+        val historyItems = history.takeLast(4).mapNotNull { turn ->
+            val clean = turn.text.trim()
+            if (clean.isEmpty()) return@mapNotNull null
+            val cap = if (turn.isUser) 220 else 260
+            val clipped = if (clean.length > cap) clean.take(cap) + "..." else clean
             AiChatHistoryItem(
-                role = if (it.isUser) "user" else "model",
-                text = it.text
+                role = if (turn.isUser) "user" else "model",
+                text = clipped
             )
         }
 
@@ -221,87 +212,88 @@ object AiChatRepository {
             history = historyItems,
             provider = selectedModel.provider,
             model = selectedModel.modelCode,
-            userId = userId
+            userId = userId,
+            conversationId = conversationId,
+            conversationTitle = conversationTitle,
+            userMsgId = userMsgId,
+            assistantMsgId = assistantMsgId,
+            userTimestamp = userTimestamp
         )
 
-        // 1. Primary: Try Retrofit API Service
-        try {
-            val response = RetrofitClient.apiService.sendAiChatMessage(request)
-            if (response.success) {
-                val reply = response.data?.reply ?: response.message
-                if (reply.isNotBlank()) {
-                    return@withContext reply
-                }
+        val response = RetrofitClient.executeApiCall { it.sendAiChatMessage(request) }
+        if (response.success) {
+            val reply = response.data?.reply ?: response.message
+            if (reply.isNotBlank()) {
+                return@withContext reply
             }
-        } catch (_: Exception) {
-            // Retrofit failed, try resilient DirectApiClient fallback
+        } else if (response.message.isNotBlank() &&
+            !response.message.contains("Cannot connect", ignoreCase = true) &&
+            !response.message.contains("Cannot reach", ignoreCase = true)
+        ) {
+            return@withContext "⚠️ **TruthLens AI Notice**\n\n${response.message}"
         }
 
-        // 2. Secondary: Try Direct OkHttp Client Fallback with ApiResponse<AiChatResponseData>
-        try {
-            val directResponse = DirectApiClient.postJson<AiChatResponseData>("ai_chat.php", request)
-            if (directResponse.success && directResponse.data != null) {
-                val directReply = directResponse.data.reply
-                if (directReply.isNotBlank()) {
-                    return@withContext directReply
-                }
-            }
-        } catch (_: Exception) {
-            // Primary URL failed
-        }
-
-        // 3. Fallback: If primary URL failed, try alternative endpoints if available
-        val currentBase = NetworkConfig.currentBaseUrl
-        val alternateBaseUrls = mutableListOf<String>()
-
-        if (currentBase != NetworkConfig.DEFAULT_USB_BASE_URL) {
-            alternateBaseUrls.add(NetworkConfig.DEFAULT_USB_BASE_URL)
-        }
-        if (currentBase != NetworkConfig.DEFAULT_LAN_BASE_URL) {
-            alternateBaseUrls.add(NetworkConfig.DEFAULT_LAN_BASE_URL)
-        }
-        if (NetworkConfig.isEmulator && currentBase != NetworkConfig.DEFAULT_EMULATOR_BASE_URL) {
-            alternateBaseUrls.add(NetworkConfig.DEFAULT_EMULATOR_BASE_URL)
-        }
-
-        for (altBase in alternateBaseUrls) {
-            try {
-                val directType = object : com.google.gson.reflect.TypeToken<com.example.myapplication.data.network.model.ApiResponse<AiChatResponseData>>() {}.type
-                val url = if (altBase.endsWith("/")) "${altBase}ai_chat.php" else "$altBase/ai_chat.php"
-                val jsonPayload = RetrofitClient.gson.toJson(request)
-                val requestBody = jsonPayload.toRequestBody(DirectApiClient.JSON_MEDIA_TYPE)
-                val okReq = okhttp3.Request.Builder()
-                    .url(url)
-                    .post(requestBody)
-                    .header("Accept", "application/json")
-                    .header("Content-Type", "application/json")
-                    .header("X-Tunnel-Skip-Anti-Abuse", "true")
-                    .build()
-
-                RetrofitClient.okHttpClient.newCall(okReq).execute().use { resp ->
-                    val body = resp.body?.string().orEmpty()
-                    if (resp.isSuccessful && body.isNotBlank()) {
-                        val parsed = RetrofitClient.gson.fromJson<com.example.myapplication.data.network.model.ApiResponse<AiChatResponseData>>(body, directType)
-                        if (parsed.success && parsed.data != null && parsed.data.reply.isNotBlank()) {
-                            // Automatically update working base URL
-                            NetworkConfig.setCustomBaseUrl(altBase)
-                            return@withContext parsed.data.reply
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-                // Try next alternate URL
-            }
-        }
-
-        // 4. Server Unreachable: Display clear, actionable error (no fake AI response)
+        // Server Unreachable: Display clear, actionable error
         val serverTarget = NetworkConfig.currentBaseUrl
+        val lanHost = NetworkConfig.getHostLabel(NetworkConfig.DEFAULT_LAN_BASE_URL)
         return@withContext "⚠️ **TruthLens AI Server Connection Error**\n\n" +
                 "Could not establish a connection to the TruthLens backend server at:\n`$serverTarget`\n\n" +
                 "**Troubleshooting Checklist:**\n" +
                 "1. **Apache Server:** Verify that Apache is started in your XAMPP Control Panel on port 80.\n" +
                 "2. **USB Debugging (Physical Device):** Run `ensure_adb_reverse.bat` on your PC so port 80 is forwarded to your phone (`adb reverse tcp:80 tcp:80`).\n" +
-                "3. **Wi-Fi LAN (Same Network):** Ensure your phone and PC are connected to the same Wi-Fi.\n" +
+                "3. **Wi-Fi LAN (Same Network):** Ensure your phone and PC are connected to the same Wi-Fi (`$lanHost`).\n" +
                 "4. Tap ⚙️ at the top right of this chat to verify the server address or select an AI model."
+    }
+
+    suspend fun fetchConversations(userId: Int): Result<List<AiConversationSummaryDto>> = withContext(Dispatchers.IO) {
+        val response = RetrofitClient.executeApiCall { it.getAiConversations(userId = userId) }
+        if (response.success) {
+            Result.success(response.data ?: emptyList())
+        } else {
+            Result.failure(Exception(response.message.ifBlank { "Unable to fetch AI conversations." }))
+        }
+    }
+
+    suspend fun fetchConversationDetail(
+        userId: Int,
+        conversationId: String
+    ): Result<AiConversationDetailDto> = withContext(Dispatchers.IO) {
+        val response = RetrofitClient.executeApiCall { it.getAiConversation(userId = userId, conversationId = conversationId) }
+        val detail = response.data
+        if (response.success && detail != null) {
+            Result.success(detail)
+        } else {
+            Result.failure(Exception(response.message.ifBlank { "Unable to load AI conversation." }))
+        }
+    }
+
+    suspend fun renameConversation(
+        userId: Int,
+        conversationId: String,
+        title: String
+    ): Result<AiConversationSummaryDto> = withContext(Dispatchers.IO) {
+        val response = RetrofitClient.executeApiCall {
+            it.renameAiConversation(RenameAiConversationRequest(userId = userId, conversationId = conversationId, title = title))
+        }
+        val dto = response.data
+        if (response.success && dto != null) {
+            Result.success(dto)
+        } else {
+            Result.failure(Exception(response.message.ifBlank { "Unable to rename conversation." }))
+        }
+    }
+
+    suspend fun deleteConversation(
+        userId: Int,
+        conversationId: String
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        val response = RetrofitClient.executeApiCall {
+            it.deleteAiConversation(DeleteAiConversationRequest(userId = userId, conversationId = conversationId))
+        }
+        if (response.success) {
+            Result.success(response.data?.deleted ?: true)
+        } else {
+            Result.failure(Exception(response.message.ifBlank { "Unable to delete conversation." }))
+        }
     }
 }

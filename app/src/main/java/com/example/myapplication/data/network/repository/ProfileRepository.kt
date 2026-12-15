@@ -12,18 +12,9 @@ import kotlinx.coroutines.withContext
  */
 class ProfileRepository {
 
-    private val apiService = RetrofitClient.apiService
-
     suspend fun getProfile(userId: Int): Result<UserProfileDto> = withContext(Dispatchers.IO) {
         try {
-            val response = try {
-                apiService.getProfile(userId)
-            } catch (e: Exception) {
-                DirectApiClient.getJson<UserProfileDto>(
-                    "profile/get_profile.php",
-                    mapOf("user_id" to userId.toString())
-                )
-            }
+            val response = RetrofitClient.executeApiCall { it.getProfile(userId) }
 
             if (response.success && response.data != null) {
                 Result.success(response.data)
@@ -58,11 +49,7 @@ class ProfileRepository {
                 language = language,
                 notificationsEnabled = notificationsEnabled
             )
-            val response = try {
-                apiService.updateProfile(request)
-            } catch (e: Exception) {
-                DirectApiClient.postJson<UserProfileDto>("profile/update_profile.php", request)
-            }
+            val response = RetrofitClient.executeApiCall { it.updateProfile(request) }
 
             if (response.success && response.data != null) {
                 Result.success(response.data)

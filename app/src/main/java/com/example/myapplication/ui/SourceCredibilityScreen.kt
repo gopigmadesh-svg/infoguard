@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun SourceCredibilityScreen(
@@ -47,12 +48,13 @@ fun SourceCredibilityScreen(
     onRescanClick: () -> Unit = {},
     onShareClick: () -> Unit = {}
 ) {
+    val palette = LocalAppPalette.current
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -87,8 +89,8 @@ fun SourceCredibilityScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier
                                 .size(42.dp)
                                 .clickable { onBackClick() }
@@ -98,7 +100,7 @@ fun SourceCredibilityScreen(
                                 modifier = Modifier.padding(10.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                    drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                                 }
                             }
                         }
@@ -108,7 +110,7 @@ fun SourceCredibilityScreen(
                         Column {
                             Text(
                                 text = "Source Credibility",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp
@@ -116,7 +118,7 @@ fun SourceCredibilityScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "TruthLens trust level evaluations.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -125,8 +127,8 @@ fun SourceCredibilityScreen(
                     // Top-right Share Button
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable { onShareClick() }
@@ -145,8 +147,8 @@ fun SourceCredibilityScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
-                    border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.elevatedCardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -181,14 +183,14 @@ fun SourceCredibilityScreen(
                             Column {
                                 Text(
                                     text = "Daily Network",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Independent News Outlet",
-                                    color = Color(0xFF94A3B8),
+                                    color = palette.textSecondary,
                                     fontSize = 11.sp
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -242,8 +244,8 @@ fun SourceCredibilityScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                    border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -270,7 +272,7 @@ fun SourceCredibilityScreen(
                         )
                         Text(
                             text = "CREDIBILITY SUMMARY",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -279,8 +281,8 @@ fun SourceCredibilityScreen(
 
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -307,7 +309,7 @@ fun SourceCredibilityScreen(
                         )
                         Text(
                             text = "CROSS-SOURCE CONFIRMATION",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -316,8 +318,8 @@ fun SourceCredibilityScreen(
 
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -358,14 +360,14 @@ fun SourceCredibilityScreen(
                                 Column {
                                     Text(
                                         text = "3 Related Sources Found",
-                                        color = Color.White,
+                                        color = palette.textPrimary,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = "Two secondary outlets provide independent confirmation.",
-                                        color = Color(0xFF94A3B8),
+                                        color = palette.textSecondary,
                                         fontSize = 11.sp
                                     )
                                 }
@@ -373,7 +375,7 @@ fun SourceCredibilityScreen(
 
                             Text(
                                 text = "›",
-                                color = Color(0xFF64748B),
+                                color = palette.textSecondary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -386,8 +388,8 @@ fun SourceCredibilityScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                    border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -396,13 +398,13 @@ fun SourceCredibilityScreen(
                     ) {
                         Box(modifier = Modifier.size(24.dp)) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawLockIcon(color = TealBright, strokeWidth = 3f)
+                                drawLockIcon(color = palette.accent, strokeWidth = 3f)
                             }
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "Source ratings are generated based on historical factual accuracy, transparency, and ownership disclosures.",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 11.sp,
                             lineHeight = 15.sp
                         )
@@ -418,7 +420,7 @@ fun SourceCredibilityScreen(
                 ) {
                     Button(
                         onClick = onViewDetailsClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -426,7 +428,7 @@ fun SourceCredibilityScreen(
                     ) {
                         Text(
                             text = "View Details",
-                            color = DarkNavyStart,
+                            color = palette.onAccent,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -434,8 +436,8 @@ fun SourceCredibilityScreen(
 
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp)
@@ -449,7 +451,7 @@ fun SourceCredibilityScreen(
                             Text(text = "🔄 ", fontSize = 14.sp)
                             Text(
                                 text = "Re-scan Source",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -465,6 +467,7 @@ fun SourceCredibilityScreen(
 
 @Composable
 fun CredibilityMetricRow(label: String, percentage: Int, barColor: Color) {
+    val palette = LocalAppPalette.current
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -472,7 +475,7 @@ fun CredibilityMetricRow(label: String, percentage: Int, barColor: Color) {
         ) {
             Text(
                 text = label,
-                color = Color.White,
+                color = palette.textPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -493,7 +496,7 @@ fun CredibilityMetricRow(label: String, percentage: Int, barColor: Color) {
                 .height(5.dp)
                 .clip(CircleShape),
             color = barColor,
-            trackColor = Color(0x331E293B)
+            trackColor = palette.divider
         )
     }
 }

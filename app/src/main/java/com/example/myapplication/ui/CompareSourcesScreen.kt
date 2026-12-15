@@ -33,13 +33,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.data.network.client.NetworkConfig
 import com.example.myapplication.data.network.model.AnalysisResultDto
 import com.example.myapplication.data.network.model.AnalysisSourceDto
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 data class ComparisonSourceItem(
     val id: String,
@@ -48,7 +51,8 @@ data class ComparisonSourceItem(
     val score: Int,
     val scoreColor: Color,
     val iconEmoji: String,
-    val iconBgColor: Color
+    val iconBgColor: Color,
+    val url: String? = null
 )
 
 @Composable
@@ -58,6 +62,8 @@ fun CompareSourcesScreen(
     onOpenReportClick: () -> Unit = {},
     onFilterClick: () -> Unit = {}
 ) {
+    val uriHandler = LocalUriHandler.current
+    val palette = LocalAppPalette.current
     val allSources = mutableListOf<AnalysisSourceDto>()
     if (analysisResult != null) {
         allSources.addAll(analysisResult.supportingSources)
@@ -83,16 +89,12 @@ fun CompareSourcesScreen(
                 score = score,
                 scoreColor = color,
                 iconEmoji = emoji,
-                iconBgColor = bgColor
+                iconBgColor = bgColor,
+                url = s.url ?: s.domain
             )
         }
     } else {
-        listOf(
-            ComparisonSourceItem("1", "Reuters Fact Check", "Primary fact-checking archive", 94, HighTrustGreen, "📄", Color(0x2610B981)),
-            ComparisonSourceItem("2", "Associated Press (AP)", "Global wire corroboration", 90, HighTrustGreen, "🌐", Color(0x2600E5FF)),
-            ComparisonSourceItem("3", "Snopes Registry", "Cross-claim analysis", 72, WarningYellow, "📰", Color(0x26F59E0B)),
-            ComparisonSourceItem("4", "Independent Registry", "General web context", 50, CyanAccent, "🔍", Color(0x2600E5FF))
-        )
+        emptyList()
     }
 
     Box(
@@ -100,7 +102,7 @@ fun CompareSourcesScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -108,7 +110,7 @@ fun CompareSourcesScreen(
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x2000E5FF), Color.Transparent),
+                    colors = listOf(palette.accent.copy(alpha = 0.14f), Color.Transparent),
                     center = Offset(size.width * 0.5f, size.height * 0.20f),
                     radius = size.width * 0.75f
                 ),
@@ -135,8 +137,8 @@ fun CompareSourcesScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .size(42.dp)
                                 .clickable { onBackClick() }
@@ -146,7 +148,7 @@ fun CompareSourcesScreen(
                                 modifier = Modifier.padding(10.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                    drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                                 }
                             }
                         }
@@ -156,7 +158,7 @@ fun CompareSourcesScreen(
                         Column {
                             Text(
                                 text = "Compare Sources",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp
@@ -164,7 +166,7 @@ fun CompareSourcesScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Cross-referencing reported evidence.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -173,8 +175,8 @@ fun CompareSourcesScreen(
                     // Filter Button
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable { onFilterClick() }
@@ -193,8 +195,8 @@ fun CompareSourcesScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
-                    border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -206,7 +208,7 @@ fun CompareSourcesScreen(
                             modifier = Modifier
                                 .size(42.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0x2600E5FF))
+                                .background(palette.accent.copy(alpha = 0.16f))
                         ) {
                             Text(text = "🌐", fontSize = 20.sp)
                         }
@@ -216,14 +218,14 @@ fun CompareSourcesScreen(
                         Column {
                             Text(
                                 text = "Cross-Source Comparison",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = "${sourcesList.size} independent sources cross-checked for this claim.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 11.sp
                             )
                         }
@@ -231,13 +233,53 @@ fun CompareSourcesScreen(
                 }
             }
 
-            // 3. Source List Items
-            items(sourcesList, key = { it.id }) { source ->
+            // 3. Source List Items or Honest Empty State
+            if (sourcesList.isEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "No Matched External Sources",
+                                color = palette.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "No external news wires, official records, or fact-checking archives matched this scan.",
+                                color = palette.textSecondary,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(sourcesList, key = { it.id }) { source ->
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                    border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-                    modifier = Modifier.fillMaxWidth()
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val rawUrl = source.url
+                            if (!rawUrl.isNullOrBlank()) {
+                                val fullUrl = when {
+                                    rawUrl.startsWith("http://", ignoreCase = true) || rawUrl.startsWith("https://", ignoreCase = true) -> rawUrl
+                                    rawUrl.startsWith("uploads/", ignoreCase = true) -> NetworkConfig.currentBaseUrl + rawUrl
+                                    else -> "https://$rawUrl"
+                                }
+                                try { uriHandler.openUri(fullUrl) } catch (_: Exception) {}
+                            }
+                        }
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -267,14 +309,14 @@ fun CompareSourcesScreen(
                                 Column {
                                     Text(
                                         text = source.name,
-                                        color = Color.White,
+                                        color = palette.textPrimary,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = source.note,
-                                        color = Color(0xFF94A3B8),
+                                        color = palette.textSecondary,
                                         fontSize = 11.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
@@ -299,9 +341,10 @@ fun CompareSourcesScreen(
                                 .height(5.dp)
                                 .clip(CircleShape),
                             color = source.scoreColor,
-                            trackColor = Color(0x331E293B)
+                            trackColor = palette.surfaceBtn
                         )
                     }
+                }
                 }
             }
 
@@ -310,7 +353,7 @@ fun CompareSourcesScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = onOpenReportClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -318,7 +361,7 @@ fun CompareSourcesScreen(
                 ) {
                     Text(
                         text = "Open Full Report",
-                        color = DarkNavyStart,
+                        color = palette.onAccent,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )

@@ -467,3 +467,234 @@ fun DrawScope.drawAnalyticsShieldIcon(
         style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
 }
+
+enum class NavTabIcon {
+    HOME,
+    SCAN,
+    TREND_SCORE,
+    PROFILE,
+    AI_ASSISTANT,
+    HISTORY,
+    TIPS
+}
+
+/**
+ * Draws a modern, dual-tone Canvas vector icon for the bottom navigation bar.
+ * One crisp vector emblem per navigation item with distinct active/inactive weights.
+ */
+fun DrawScope.drawNavTabIcon(
+    icon: NavTabIcon,
+    color: Color,
+    isSelected: Boolean
+) {
+    val w = size.width
+    val h = size.height
+    val strokeW = if (isSelected) w * 0.088f else w * 0.076f
+    val stroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val fillTint = color.copy(alpha = if (isSelected) 0.22f else 0f)
+
+    when (icon) {
+        NavTabIcon.HOME -> {
+            val houseBody = Path().apply {
+                moveTo(w * 0.50f, h * 0.14f)
+                lineTo(w * 0.86f, h * 0.44f)
+                lineTo(w * 0.78f, h * 0.44f)
+                lineTo(w * 0.78f, h * 0.84f)
+                quadraticTo(w * 0.78f, h * 0.87f, w * 0.74f, h * 0.87f)
+                lineTo(w * 0.26f, h * 0.87f)
+                quadraticTo(w * 0.22f, h * 0.87f, w * 0.22f, h * 0.84f)
+                lineTo(w * 0.22f, h * 0.44f)
+                lineTo(w * 0.14f, h * 0.44f)
+                close()
+            }
+            if (isSelected) {
+                drawPath(path = houseBody, color = fillTint)
+            }
+            val roofPath = Path().apply {
+                moveTo(w * 0.13f, h * 0.46f)
+                lineTo(w * 0.50f, h * 0.14f)
+                lineTo(w * 0.87f, h * 0.46f)
+            }
+            drawPath(path = roofPath, color = color, style = stroke)
+
+            val wallPath = Path().apply {
+                moveTo(w * 0.23f, h * 0.44f)
+                lineTo(w * 0.23f, h * 0.83f)
+                quadraticTo(w * 0.23f, h * 0.87f, w * 0.28f, h * 0.87f)
+                lineTo(w * 0.72f, h * 0.87f)
+                quadraticTo(w * 0.77f, h * 0.87f, w * 0.77f, h * 0.83f)
+                lineTo(w * 0.77f, h * 0.44f)
+            }
+            drawPath(path = wallPath, color = color, style = stroke)
+
+            // Minimal doorway arch
+            val doorPath = Path().apply {
+                moveTo(w * 0.42f, h * 0.87f)
+                lineTo(w * 0.42f, h * 0.64f)
+                quadraticTo(w * 0.50f, h * 0.57f, w * 0.58f, h * 0.64f)
+                lineTo(w * 0.58f, h * 0.87f)
+            }
+            drawPath(path = doorPath, color = color, style = stroke)
+        }
+
+        NavTabIcon.SCAN -> {
+            // Precision corner viewfinder brackets
+            val corners = Path().apply {
+                // Top-left
+                moveTo(w * 0.15f, h * 0.34f)
+                lineTo(w * 0.15f, h * 0.20f)
+                quadraticTo(w * 0.15f, h * 0.15f, w * 0.20f, h * 0.15f)
+                lineTo(w * 0.34f, h * 0.15f)
+                // Top-right
+                moveTo(w * 0.66f, h * 0.15f)
+                lineTo(w * 0.80f, h * 0.15f)
+                quadraticTo(w * 0.85f, h * 0.15f, w * 0.85f, h * 0.20f)
+                lineTo(w * 0.85f, h * 0.34f)
+                // Bottom-right
+                moveTo(w * 0.85f, h * 0.66f)
+                lineTo(w * 0.85f, h * 0.80f)
+                quadraticTo(w * 0.85f, h * 0.85f, w * 0.80f, h * 0.85f)
+                lineTo(w * 0.66f, h * 0.85f)
+                // Bottom-left
+                moveTo(w * 0.34f, h * 0.85f)
+                lineTo(w * 0.20f, h * 0.85f)
+                quadraticTo(w * 0.15f, h * 0.85f, w * 0.15f, h * 0.80f)
+                lineTo(w * 0.15f, h * 0.66f)
+            }
+            drawPath(path = corners, color = color, style = stroke)
+
+            val center = Offset(w * 0.50f, h * 0.50f)
+            if (isSelected) {
+                drawCircle(color = fillTint, radius = w * 0.20f, center = center)
+            }
+            drawCircle(color = color, radius = w * 0.19f, center = center, style = stroke)
+            drawCircle(color = color, radius = w * 0.06f, center = center)
+        }
+
+        NavTabIcon.TREND_SCORE -> {
+            val barW = w * 0.16f
+            val r = CornerRadius(w * 0.05f, w * 0.05f)
+            val b1 = Pair(Offset(w * 0.17f, h * 0.56f), Size(barW, h * 0.30f))
+            val b2 = Pair(Offset(w * 0.42f, h * 0.38f), Size(barW, h * 0.48f))
+            val b3 = Pair(Offset(w * 0.67f, h * 0.22f), Size(barW, h * 0.64f))
+            if (isSelected) {
+                drawRoundRect(color = fillTint, topLeft = b1.first, size = b1.second, cornerRadius = r)
+                drawRoundRect(color = fillTint, topLeft = b2.first, size = b2.second, cornerRadius = r)
+                drawRoundRect(color = color.copy(alpha = 0.36f), topLeft = b3.first, size = b3.second, cornerRadius = r)
+            }
+            drawRoundRect(color = color, topLeft = b1.first, size = b1.second, cornerRadius = r, style = stroke)
+            drawRoundRect(color = color, topLeft = b2.first, size = b2.second, cornerRadius = r, style = stroke)
+            drawRoundRect(color = color, topLeft = b3.first, size = b3.second, cornerRadius = r, style = stroke)
+
+            // Trend curve accent above bars
+            val arcPath = Path().apply {
+                moveTo(w * 0.18f, h * 0.38f)
+                quadraticTo(w * 0.44f, h * 0.22f, w * 0.60f, h * 0.14f)
+            }
+            drawPath(path = arcPath, color = color, style = stroke)
+            drawCircle(color = color, radius = w * 0.05f, center = Offset(w * 0.75f, h * 0.12f))
+        }
+
+        NavTabIcon.PROFILE -> {
+            val headCenter = Offset(w * 0.50f, h * 0.33f)
+            val headRadius = w * 0.18f
+            val shouldersPath = Path().apply {
+                moveTo(w * 0.18f, h * 0.85f)
+                cubicTo(w * 0.18f, h * 0.60f, w * 0.82f, h * 0.60f, w * 0.82f, h * 0.85f)
+                close()
+            }
+            if (isSelected) {
+                drawCircle(color = fillTint, radius = headRadius, center = headCenter)
+                drawPath(path = shouldersPath, color = fillTint)
+            }
+            drawCircle(color = color, radius = headRadius, center = headCenter, style = stroke)
+            val shouldersStroke = Path().apply {
+                moveTo(w * 0.18f, h * 0.85f)
+                cubicTo(w * 0.20f, h * 0.60f, w * 0.80f, h * 0.60f, w * 0.82f, h * 0.85f)
+            }
+            drawPath(path = shouldersStroke, color = color, style = stroke)
+        }
+
+        NavTabIcon.AI_ASSISTANT -> {
+            // Primary 4-point neural star + secondary top-right micro sparkle
+            val cx = w * 0.45f
+            val cy = h * 0.54f
+            val s = w * 0.32f
+            val star = Path().apply {
+                moveTo(cx, cy - s)
+                quadraticTo(cx, cy, cx + s, cy)
+                quadraticTo(cx, cy, cx, cy + s)
+                quadraticTo(cx, cy, cx - s, cy)
+                quadraticTo(cx, cy, cx, cy - s)
+                close()
+            }
+            if (isSelected) {
+                drawPath(path = star, color = fillTint)
+            }
+            drawPath(path = star, color = color, style = stroke)
+            drawSparkleStar(center = Offset(w * 0.77f, h * 0.24f), sizePx = w * 0.13f, color = color)
+        }
+
+        NavTabIcon.HISTORY -> {
+            val inset = w * 0.17f
+            val arcSize = Size(w - inset * 2f, h - inset * 2f)
+            if (isSelected) {
+                drawCircle(color = fillTint, radius = w * 0.33f, center = Offset(w * 0.50f, h * 0.50f))
+            }
+            drawArc(
+                color = color,
+                startAngle = 145f,
+                sweepAngle = 290f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = stroke
+            )
+            // Counter-clockwise arrow head near top-left
+            val arrow = Path().apply {
+                moveTo(w * 0.13f, h * 0.45f)
+                lineTo(w * 0.21f, h * 0.31f)
+                lineTo(w * 0.33f, h * 0.40f)
+            }
+            drawPath(path = arrow, color = color, style = stroke)
+
+            // Clock hands
+            val hands = Path().apply {
+                moveTo(w * 0.50f, h * 0.33f)
+                lineTo(w * 0.50f, h * 0.52f)
+                lineTo(w * 0.64f, h * 0.59f)
+            }
+            drawPath(path = hands, color = color, style = stroke)
+        }
+
+        NavTabIcon.TIPS -> {
+            val bulbCenter = Offset(w * 0.50f, h * 0.40f)
+            if (isSelected) {
+                drawCircle(color = fillTint, radius = w * 0.24f, center = bulbCenter)
+            }
+            drawArc(
+                color = color,
+                startAngle = 140f,
+                sweepAngle = 260f,
+                useCenter = false,
+                topLeft = Offset(w * 0.26f, h * 0.16f),
+                size = Size(w * 0.48f, h * 0.48f),
+                style = stroke
+            )
+            val stem = Path().apply {
+                moveTo(w * 0.34f, h * 0.58f)
+                lineTo(w * 0.39f, h * 0.72f)
+                lineTo(w * 0.61f, h * 0.72f)
+                lineTo(w * 0.66f, h * 0.58f)
+            }
+            drawPath(path = stem, color = color, style = stroke)
+            drawLine(
+                color = color,
+                start = Offset(w * 0.41f, h * 0.83f),
+                end = Offset(w * 0.59f, h * 0.83f),
+                strokeWidth = strokeW,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}

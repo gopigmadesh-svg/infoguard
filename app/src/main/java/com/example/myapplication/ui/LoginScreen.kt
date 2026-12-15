@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun LoginScreen(
@@ -58,6 +59,7 @@ fun LoginScreen(
     onForgotPasswordClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val palette = LocalAppPalette.current
     val viewModel = authViewModel ?: remember {
         val sessionManager = SessionManager(context)
         AuthViewModel(AuthRepository(sessionManager))
@@ -124,7 +126,7 @@ fun LoginScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -177,14 +179,14 @@ fun LoginScreen(
                     Column {
                         Text(
                             text = "TruthLens",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp
                         )
                         Text(
                             text = "MISINFORMATION CHECKER",
-                            color = CyanAccent,
+                            color = palette.accentSecondary,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -195,8 +197,8 @@ fun LoginScreen(
                 // Top-right lock glass button
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0x261E293B),
-                    border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                    color = palette.surfaceBtn,
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.size(42.dp)
                 ) {
                     Box(
@@ -204,7 +206,7 @@ fun LoginScreen(
                         modifier = Modifier.padding(10.dp)
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawLockIcon(color = Color(0xFF94A3B8), strokeWidth = 3f)
+                            drawLockIcon(color = palette.textSecondary, strokeWidth = 3f)
                         }
                     }
                 }
@@ -216,7 +218,7 @@ fun LoginScreen(
             ) {
                 Text(
                     text = "ON-DEMAND TRUST",
-                    color = TealBright,
+                    color = palette.accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.5.sp
@@ -226,7 +228,7 @@ fun LoginScreen(
 
                 Text(
                     text = "Welcome Back",
-                    color = Color.White,
+                    color = palette.textPrimary,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.5).sp
@@ -236,7 +238,7 @@ fun LoginScreen(
 
                 Text(
                     text = "Sign in to verify information with confidence.",
-                    color = Color(0xFF94A3B8),
+                    color = palette.textSecondary,
                     fontSize = 14.sp
                 )
 
@@ -245,7 +247,7 @@ fun LoginScreen(
                 // Email Input Field
                 Text(
                     text = "EMAIL ADDRESS",
-                    color = Color(0xFF94A3B8),
+                    color = palette.textSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp
@@ -262,7 +264,7 @@ fun LoginScreen(
                     placeholder = {
                         Text(
                             text = "name@example.com",
-                            color = Color(0xFF64748B),
+                            color = palette.textSecondary,
                             fontSize = 14.sp
                         )
                     },
@@ -270,18 +272,18 @@ fun LoginScreen(
                     leadingIcon = {
                         Box(modifier = Modifier.size(20.dp)) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawEmailIcon(color = CyanAccent, strokeWidth = 3f)
+                                drawEmailIcon(color = palette.accentSecondary, strokeWidth = 3f)
                             }
                         }
                     },
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CyanAccent,
-                        unfocusedBorderColor = Color(0x33FFFFFF),
-                        focusedContainerColor = Color(0xFF0F172A),
-                        unfocusedContainerColor = Color(0xFF0F172A),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedBorderColor = palette.accentSecondary,
+                        unfocusedBorderColor = palette.cardBorder,
+                        focusedContainerColor = palette.inputBg,
+                        unfocusedContainerColor = palette.inputBg,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -291,7 +293,7 @@ fun LoginScreen(
                 // Password Input Field
                 Text(
                     text = "PASSWORD",
-                    color = Color(0xFF94A3B8),
+                    color = palette.textSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp
@@ -308,7 +310,7 @@ fun LoginScreen(
                     placeholder = {
                         Text(
                             text = "••••••••••••",
-                            color = Color(0xFF64748B),
+                            color = palette.textSecondary,
                             fontSize = 14.sp
                         )
                     },
@@ -318,18 +320,18 @@ fun LoginScreen(
                     leadingIcon = {
                         Box(modifier = Modifier.size(20.dp)) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawLockIcon(color = CyanAccent, strokeWidth = 3f)
+                                drawLockIcon(color = palette.accentSecondary, strokeWidth = 3f)
                             }
                         }
                     },
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CyanAccent,
-                        unfocusedBorderColor = Color(0x33FFFFFF),
-                        focusedContainerColor = Color(0xFF0F172A),
-                        unfocusedContainerColor = Color(0xFF0F172A),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedBorderColor = palette.accentSecondary,
+                        unfocusedBorderColor = palette.cardBorder,
+                        focusedContainerColor = palette.inputBg,
+                        unfocusedContainerColor = palette.inputBg,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -365,7 +367,7 @@ fun LoginScreen(
                 Button(
                     onClick = { validateAndLogin() },
                     enabled = !isLoading,
-                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -373,7 +375,7 @@ fun LoginScreen(
                 ) {
                     Text(
                         text = if (isLoading) "Logging in..." else "Login",
-                        color = DarkNavyStart,
+                        color = palette.onAccent,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -388,12 +390,12 @@ fun LoginScreen(
             ) {
                 Text(
                     text = "Don't have an account? ",
-                    color = Color(0xFF94A3B8),
+                    color = palette.textSecondary,
                     fontSize = 13.sp
                 )
                 Text(
                     text = "Sign Up",
-                    color = CyanAccent,
+                    color = palette.accentSecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable { onNavigateToSignUp() }

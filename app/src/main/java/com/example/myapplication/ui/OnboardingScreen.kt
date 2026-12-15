@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 // Color Palette for Onboarding Screens
 val TealBright = Color(0xFF2DD4BF)
@@ -54,6 +55,7 @@ fun OnboardingScreen(
     initialPage: Int = 0,
     onGetStartedClick: () -> Unit = {}
 ) {
+    val palette = LocalAppPalette.current
     var currentPage by remember { mutableIntStateOf(initialPage) }
 
     Box(
@@ -61,7 +63,7 @@ fun OnboardingScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -203,7 +205,7 @@ fun OnboardingScreen(
                             onGetStartedClick()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -211,7 +213,7 @@ fun OnboardingScreen(
                 ) {
                     Text(
                         text = if (currentPage == 0) "Get Started" else "Continue",
-                        color = DarkNavyStart,
+                        color = palette.onAccent,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -498,10 +500,11 @@ fun OnboardingGraphicPage2() {
 // Text Content Page 1: Detect Misinformation
 @Composable
 fun OnboardingTextContentPage1() {
+    val palette = LocalAppPalette.current
     Column {
         Text(
             text = "VERIFY INFORMATION",
-            color = TealBright,
+            color = palette.accent,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp
@@ -509,7 +512,7 @@ fun OnboardingTextContentPage1() {
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "Detect Misinformation",
-            color = Color.White,
+            color = palette.textPrimary,
             fontSize = 30.sp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = (-0.5).sp
@@ -517,7 +520,7 @@ fun OnboardingTextContentPage1() {
         Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = "Check news, articles, headlines, and online content before you share.",
-            color = Color(0xFF94A3B8),
+            color = palette.textSecondary,
             fontSize = 14.sp,
             lineHeight = 20.sp
         )
@@ -527,10 +530,11 @@ fun OnboardingTextContentPage1() {
 // Text Content Page 2: Smarter Fact Checking
 @Composable
 fun OnboardingTextContentPage2() {
+    val palette = LocalAppPalette.current
     Column {
         Text(
             text = "AI-POWERED ANALYSIS",
-            color = TealBright,
+            color = palette.accent,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp
@@ -538,7 +542,7 @@ fun OnboardingTextContentPage2() {
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "Smarter Fact Checking",
-            color = Color.White,
+            color = palette.textPrimary,
             fontSize = 30.sp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = (-0.5).sp
@@ -546,7 +550,7 @@ fun OnboardingTextContentPage2() {
         Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = "AI helps analyze text, identify misleading patterns, and highlight information that needs verification.",
-            color = Color(0xFF94A3B8),
+            color = palette.textSecondary,
             fontSize = 14.sp,
             lineHeight = 20.sp
         )

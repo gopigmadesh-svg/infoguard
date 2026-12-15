@@ -1,11 +1,14 @@
 package com.example.myapplication.ui
 
+import android.Manifest
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,11 +32,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -48,12 +53,16 @@ import androidx.compose.ui.window.Dialog
 import com.example.myapplication.data.network.repository.AnalysisRepository
 import com.example.myapplication.data.network.repository.SessionManager
 import com.example.myapplication.data.network.repository.SettingsRepository
+import com.example.myapplication.notifications.TruthLensNotificationHelper
+import com.example.myapplication.ui.theme.AppTheme
+import com.example.myapplication.ui.theme.LocalAppPalette
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     currentTheme: String = "Dark Cyan",
     onThemeChange: (String) -> Unit = {},
+    onTextScaleChange: (String) -> Unit = {},
     onBackClick: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onNavigateToPersonalInfo: () -> Unit = {},
@@ -66,6 +75,7 @@ fun SettingsScreen(
     onLogOutClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val isPreview = LocalInspectionMode.current
     val coroutineScope = rememberCoroutineScope()
     val sessionManager = remember { SessionManager(context) }
     val settingsRepo = remember { SettingsRepository() }
@@ -75,33 +85,60 @@ fun SettingsScreen(
     var factCheckReminders by remember { mutableStateOf(sessionManager.factCheckRemindersEnabled) }
     var weeklySummary by remember { mutableStateOf(sessionManager.weeklySummaryEnabled) }
 
-    var selectedLanguage by remember { mutableStateOf(sessionManager.preferredLanguage) }
-    var selectedTheme by remember { mutableStateOf(if (currentTheme.isNotBlank()) currentTheme else sessionManager.appTheme) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(
+                context,
+                "Notification permission denied. Enable notifications in Android Settings to receive system alerts.",
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            TruthLensNotificationHelper.syncReminderSchedules(context, sessionManager)
+        }
+    }
+
+    var selectedTheme by remember(currentTheme) {
+        mutableStateOf(
+            if (currentTheme.isNotBlank()) AppTheme.normalizeThemeName(currentTheme)
+            else sessionManager.appTheme
+        )
+    }
     var selectedTextScale by remember { mutableStateOf(sessionManager.textScale) }
 
-    var showLanguageDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(sessionManager.currentUserId) {
+        val uid = sessionManager.currentUserId
+        if (!isPreview && uid > 0) {
+            settingsRepo.getSettings(uid).onSuccess { dto ->
+                // Never clobber an explicit local preference if backend still holds a generic default
+                if (!sessionManager.hasExplicitThemeSelection && dto.theme.isNotBlank()) {
+                    val mappedTheme = AppTheme.normalizeThemeName(dto.theme)
+                    selectedTheme = mappedTheme
+                    sessionManager.appTheme = mappedTheme
+                    onThemeChange(mappedTheme)
+                }
+                pushNotifications = dto.notificationsEnabled
+                sessionManager.pushNotificationsEnabled = dto.notificationsEnabled
+                TruthLensNotificationHelper.syncReminderSchedules(context, sessionManager)
+            }
+        }
+    }
+
     var showThemeDialog by remember { mutableStateOf(false) }
     var showTextScaleDialog by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
-    val isDark = when (selectedTheme) {
-        "Light Mode" -> false
-        "Dark Cyan", "Midnight Navy", "Dark Mode" -> true
-        else -> isSystemInDarkTheme()
-    }
-
-    val screenBgColors = if (isDark) {
-        listOf(DarkNavyStart, DarkNavyEnd)
-    } else {
-        listOf(Color(0xFFF1F5F9), Color(0xFFE2E8F0))
-    }
-    val cardContainerColor = if (isDark) Color(0xFF0F172A) else Color(0xFFFFFFFF)
-    val cardBorderColor = if (isDark) Color(0x1AFFFFFF) else Color(0x1A000000)
-    val textPrimaryColor = if (isDark) Color.White else Color(0xFF0F172A)
-    val textSecondaryColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
-    val dividerColor = if (isDark) Color(0x1AFFFFFF) else Color(0x1A000000)
-    val surfaceButtonColor = if (isDark) Color(0x261E293B) else Color(0xFFE2E8F0)
+    val palette = LocalAppPalette.current
+    val isDark = palette.isDark
+    val screenBgColors = palette.bgColors
+    val cardContainerColor = palette.cardBg
+    val cardBorderColor = palette.cardBorder
+    val textPrimaryColor = palette.textPrimary
+    val textSecondaryColor = palette.textSecondary
+    val dividerColor = palette.divider
+    val surfaceButtonColor = palette.surfaceBtn
 
     Box(
         modifier = Modifier
@@ -218,21 +255,6 @@ fun SettingsScreen(
                     titleColor = textPrimaryColor
                 ) {
                     SettingsRow(
-                        iconEmoji = "🌐",
-                        title = "Preferred Language",
-                        trailingText = selectedLanguage,
-                        textColor = textPrimaryColor,
-                        onClick = { showLanguageDialog = true }
-                    )
-                    HorizontalDivider(color = dividerColor)
-                    SettingsRow(
-                        iconEmoji = "📱",
-                        title = "Content Categories",
-                        textColor = textPrimaryColor,
-                        onClick = onNavigateToPreferences
-                    )
-                    HorizontalDivider(color = dividerColor)
-                    SettingsRow(
                         iconEmoji = "⚙️",
                         title = "Fact-Check Preferences",
                         textColor = textPrimaryColor,
@@ -254,18 +276,24 @@ fun SettingsScreen(
                         title = "Push Notifications",
                         checked = pushNotifications,
                         textColor = textPrimaryColor,
-                        onCheckedChange = {
-                            pushNotifications = it
-                            sessionManager.pushNotificationsEnabled = it
+                        onCheckedChange = { enabled ->
+                            pushNotifications = enabled
+                            sessionManager.pushNotificationsEnabled = enabled
+                            TruthLensNotificationHelper.syncReminderSchedules(context, sessionManager)
+                            if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !TruthLensNotificationHelper.hasRuntimeNotificationPermission(context)
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                             val userId = sessionManager.currentUserId
                             if (userId > 0) {
                                 coroutineScope.launch {
-                                    settingsRepo.updateSettings(userId, notificationsEnabled = it)
+                                    settingsRepo.updateSettings(userId, notificationsEnabled = enabled)
                                 }
                             }
                             Toast.makeText(
                                 context,
-                                if (it) "Push notifications enabled" else "Push notifications disabled",
+                                if (enabled) "Push notifications enabled" else "Push notifications disabled",
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -277,12 +305,18 @@ fun SettingsScreen(
                         title = "Fact-Check Reminders",
                         checked = factCheckReminders,
                         textColor = textPrimaryColor,
-                        onCheckedChange = {
-                            factCheckReminders = it
-                            sessionManager.factCheckRemindersEnabled = it
+                        onCheckedChange = { enabled ->
+                            factCheckReminders = enabled
+                            sessionManager.factCheckRemindersEnabled = enabled
+                            TruthLensNotificationHelper.syncReminderSchedules(context, sessionManager)
+                            if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !TruthLensNotificationHelper.hasRuntimeNotificationPermission(context)
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                             Toast.makeText(
                                 context,
-                                if (it) "Fact-check reminders enabled" else "Fact-check reminders disabled",
+                                if (enabled) "Fact-check reminders enabled" else "Fact-check reminders disabled",
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -294,12 +328,18 @@ fun SettingsScreen(
                         title = "Weekly Summary",
                         checked = weeklySummary,
                         textColor = textPrimaryColor,
-                        onCheckedChange = {
-                            weeklySummary = it
-                            sessionManager.weeklySummaryEnabled = it
+                        onCheckedChange = { enabled ->
+                            weeklySummary = enabled
+                            sessionManager.weeklySummaryEnabled = enabled
+                            TruthLensNotificationHelper.syncReminderSchedules(context, sessionManager)
+                            if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !TruthLensNotificationHelper.hasRuntimeNotificationPermission(context)
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                             Toast.makeText(
                                 context,
-                                if (it) "Weekly summary notifications enabled" else "Weekly summary disabled",
+                                if (enabled) "Weekly summary notifications enabled" else "Weekly summary disabled",
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -402,33 +442,11 @@ fun SettingsScreen(
         }
     }
 
-    // Dialog 1: Language Dialog
-    if (showLanguageDialog) {
-        SettingsSelectionDialog(
-            title = "🌐 Select Preferred Language",
-            options = listOf("English", "Spanish", "French", "German", "Chinese"),
-            currentSelection = selectedLanguage,
-            onOptionSelected = {
-                selectedLanguage = it
-                sessionManager.preferredLanguage = it
-                showLanguageDialog = false
-                val userId = sessionManager.currentUserId
-                if (userId > 0) {
-                    coroutineScope.launch {
-                        settingsRepo.updateSettings(userId, language = it)
-                    }
-                }
-                Toast.makeText(context, "Language set to $it", Toast.LENGTH_SHORT).show()
-            },
-            onDismiss = { showLanguageDialog = false }
-        )
-    }
-
-    // Dialog 2: Theme / Dark Mode Dialog
+    // Dialog 1: Theme / Appearance Dialog
     if (showThemeDialog) {
         SettingsSelectionDialog(
             title = "🌙 Select Appearance Theme",
-            options = listOf("Dark Cyan", "Light Mode", "System Default"),
+            options = listOf("Dark Cyan", "Midnight Navy", "Light Mode", "System Default"),
             currentSelection = selectedTheme,
             onOptionSelected = {
                 selectedTheme = it
@@ -456,6 +474,7 @@ fun SettingsScreen(
             onOptionSelected = {
                 selectedTextScale = it
                 sessionManager.textScale = it
+                onTextScaleChange(it)
                 showTextScaleDialog = false
                 Toast.makeText(context, "Text scale set to $it", Toast.LENGTH_SHORT).show()
             },
@@ -504,11 +523,12 @@ fun SettingsScreen(
                                         if (clearRes.isSuccess) {
                                             Toast.makeText(context, "Search history cleared successfully.", Toast.LENGTH_SHORT).show()
                                         } else {
-                                            Toast.makeText(context, "Search history cleared.", Toast.LENGTH_SHORT).show()
+                                            val err = clearRes.exceptionOrNull()?.message ?: "Failed to clear search history."
+                                            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 } else {
-                                    Toast.makeText(context, "Search history cleared successfully.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Please log in to clear your cloud search history.", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = LowTrustRed),
@@ -612,11 +632,12 @@ fun SettingsSelectionDialog(
     onOptionSelected: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val palette = LocalAppPalette.current
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-            border = BorderStroke(1.dp, CyanAccent),
+            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+            border = BorderStroke(1.dp, palette.accent),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -625,7 +646,7 @@ fun SettingsSelectionDialog(
             ) {
                 Text(
                     text = title,
-                    color = Color.White,
+                    color = palette.textPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -636,8 +657,8 @@ fun SettingsSelectionDialog(
                     val isSelected = option == currentSelection
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) Color(0x3300E5FF) else Color(0x1F1E293B),
-                        border = BorderStroke(1.dp, if (isSelected) TealBright else Color(0x33FFFFFF)),
+                        color = if (isSelected) palette.accent.copy(alpha = 0.16f) else palette.surfaceBtn,
+                        border = BorderStroke(1.dp, if (isSelected) palette.accentSecondary else palette.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onOptionSelected(option) }
@@ -649,13 +670,13 @@ fun SettingsSelectionDialog(
                         ) {
                             Text(
                                 text = option,
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             )
 
                             if (isSelected) {
-                                Text(text = "✓", color = TealBright, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(text = "✓", color = palette.accentSecondary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -665,11 +686,11 @@ fun SettingsSelectionDialog(
 
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Close", color = DarkNavyStart, fontWeight = FontWeight.Bold)
+                    Text("Close", color = palette.onAccent, fontWeight = FontWeight.Bold)
                 }
             }
         }

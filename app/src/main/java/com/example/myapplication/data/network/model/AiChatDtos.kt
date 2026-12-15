@@ -13,13 +13,28 @@ data class AiChatRequest(
     val history: List<AiChatHistoryItem> = emptyList(),
 
     @SerializedName("provider")
-    val provider: String? = "gemini",
+    val provider: String? = "local_slm",
 
     @SerializedName("model")
-    val model: String? = "gemini-3.1-flash-lite",
+    val model: String? = "qwen-2.5-1.5b-instruct",
 
     @SerializedName("user_id")
-    val userId: Int? = null
+    val userId: Int? = null,
+
+    @SerializedName("conversation_id")
+    val conversationId: String? = null,
+
+    @SerializedName("conversation_title")
+    val conversationTitle: String? = null,
+
+    @SerializedName("user_msg_id")
+    val userMsgId: String? = null,
+
+    @SerializedName("assistant_msg_id")
+    val assistantMsgId: String? = null,
+
+    @SerializedName("user_timestamp")
+    val userTimestamp: String? = null
 )
 
 /**
@@ -47,7 +62,103 @@ data class AiChatResponseData(
     val model: String? = null,
 
     @SerializedName("is_live_model")
-    val isLiveModel: Boolean = false
+    val isLiveModel: Boolean = false,
+
+    @SerializedName("response_time_sec")
+    val responseTimeSec: Double? = null,
+
+    @SerializedName("conversation_id")
+    val conversationId: String? = null,
+
+    @SerializedName("conversation_title")
+    val conversationTitle: String? = null
+)
+
+data class AiConversationSummaryDto(
+    @SerializedName("id")
+    val id: String,
+
+    @SerializedName("title")
+    val title: String,
+
+    @SerializedName("is_custom_title")
+    val isCustomTitle: Boolean = false,
+
+    @SerializedName("message_count")
+    val messageCount: Int = 0,
+
+    @SerializedName("last_message_preview")
+    val lastMessagePreview: String? = null,
+
+    @SerializedName("created_at")
+    val createdAt: String? = null,
+
+    @SerializedName("updated_at")
+    val updatedAt: String? = null
+)
+
+data class AiConversationMessageDto(
+    @SerializedName("id")
+    val id: String,
+
+    @SerializedName("text")
+    val text: String,
+
+    @SerializedName("is_user")
+    val isUser: Boolean,
+
+    @SerializedName("is_error")
+    val isError: Boolean = false,
+
+    @SerializedName("timestamp")
+    val timestamp: String? = null
+)
+
+data class AiConversationDetailDto(
+    @SerializedName("id")
+    val id: String,
+
+    @SerializedName("title")
+    val title: String,
+
+    @SerializedName("is_custom_title")
+    val isCustomTitle: Boolean = false,
+
+    @SerializedName("created_at")
+    val createdAt: String? = null,
+
+    @SerializedName("updated_at")
+    val updatedAt: String? = null,
+
+    @SerializedName("messages")
+    val messages: List<AiConversationMessageDto> = emptyList()
+)
+
+data class RenameAiConversationRequest(
+    @SerializedName("user_id")
+    val userId: Int,
+
+    @SerializedName("conversation_id")
+    val conversationId: String,
+
+    @SerializedName("title")
+    val title: String
+)
+
+data class DeleteAiConversationRequest(
+    @SerializedName("user_id")
+    val userId: Int,
+
+    @SerializedName("conversation_id")
+    val conversationId: String
+)
+
+data class DeleteAiConversationResultDto(
+    @SerializedName("id")
+    val id: String? = null,
+
+    @SerializedName("deleted")
+    val deleted: Boolean = false
 )
 
 /**
@@ -69,4 +180,3 @@ data class AiChatDirectResponse(
     @SerializedName("timestamp")
     val timestamp: String? = null
 )
-

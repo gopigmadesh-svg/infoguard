@@ -2,28 +2,71 @@ package com.example.myapplication
 
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricManager
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.myapplication.data.BiometricAvailability
+import com.example.myapplication.data.BiometricPromptManager
+import com.example.myapplication.data.findFragmentActivity
 import com.example.myapplication.data.network.model.AnalysisResultDto
+import com.example.myapplication.data.network.model.toAnalysisResultDto
 import com.example.myapplication.data.network.repository.AuthRepository
 import com.example.myapplication.data.network.repository.SessionManager
+import com.example.myapplication.notifications.TruthLensNotificationHelper
+import kotlinx.coroutines.delay
 import com.example.myapplication.ui.AnalysisScreen
 import com.example.myapplication.ui.CameraScanScreen
 import com.example.myapplication.ui.ChatScreen
@@ -36,18 +79,18 @@ import com.example.myapplication.ui.HelpSupportScreen
 import com.example.myapplication.ui.HistoryScreen
 import com.example.myapplication.ui.HomeScreen
 import com.example.myapplication.ui.ImageAnalysisScreen
+import com.example.myapplication.ui.ImageScanInputScreen
 import com.example.myapplication.ui.LoginScreen
 import com.example.myapplication.ui.LogoutScreen
+import com.example.myapplication.ui.NewsScanInputScreen
 import com.example.myapplication.ui.NotificationsScreen
 import com.example.myapplication.ui.OnboardingScreen
-import com.example.myapplication.ui.OtpVerificationScreen
 import com.example.myapplication.ui.PresentationBoardScreen
 import com.example.myapplication.ui.PrivacySecurityScreen
 import com.example.myapplication.ui.ProfileScreen
 import com.example.myapplication.ui.ProfileSetupScreen
 import com.example.myapplication.ui.RemindersScreen
 import com.example.myapplication.ui.ReportScreen
-import com.example.myapplication.ui.ResetPasswordScreen
 import com.example.myapplication.ui.ResultScreen
 import com.example.myapplication.ui.SavedArticlesScreen
 import com.example.myapplication.ui.ScanScreen
@@ -60,7 +103,15 @@ import com.example.myapplication.ui.TopicInsightsScreen
 import com.example.myapplication.ui.TrustScoreExplanationScreen
 import com.example.myapplication.ui.UrlAnalysisScreen
 import com.example.myapplication.ui.WhyResultScreen
+import com.example.myapplication.ui.drawLockIcon
+import com.example.myapplication.ui.theme.AppTheme
+import com.example.myapplication.ui.theme.CyanAccent
+import com.example.myapplication.ui.theme.DarkNavyEnd
+import com.example.myapplication.ui.theme.DarkNavyStart
+import com.example.myapplication.ui.theme.LocalAppPalette
+import com.example.myapplication.ui.theme.LowTrustRed
 import com.example.myapplication.ui.theme.MyApplicationTheme
+import com.example.myapplication.ui.theme.TealBright
 import com.example.myapplication.ui.viewmodel.AuthViewModel
 
 enum class AppScreen {
@@ -69,11 +120,11 @@ enum class AppScreen {
     LOGIN,
     SIGN_UP,
     FORGOT_PASSWORD,
-    OTP_VERIFICATION,
-    RESET_PASSWORD,
     PROFILE_SETUP,
     HOME,
     SCAN,
+    NEWS_SCAN_INPUT,
+    IMAGE_INPUT,
     TIPS,
     HISTORY,
     PROFILE,
@@ -102,7 +153,7 @@ enum class AppScreen {
     LOGOUT
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -110,22 +161,39 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             val sessionManager = remember { SessionManager(context) }
             var currentTheme by remember { mutableStateOf(sessionManager.appTheme) }
+            var currentTextScale by remember { mutableStateOf(sessionManager.textScale) }
 
-            val isDarkTheme = when (currentTheme) {
-                "Light Mode" -> false
-                "Dark Cyan", "Midnight Navy", "Dark Mode" -> true
-                else -> isSystemInDarkTheme()
+            val isDarkTheme = AppTheme.isDark(currentTheme)
+            val fontScaleMultiplier = when {
+                currentTextScale.contains("115") -> 1.15f
+                currentTextScale.contains("130") -> 1.30f
+                else -> 1.0f
             }
+            val baseDensity = androidx.compose.ui.platform.LocalDensity.current
 
-            MyApplicationTheme(darkTheme = isDarkTheme) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    MainAppNav(
-                        currentTheme = currentTheme,
-                        onThemeChange = { newTheme ->
-                            currentTheme = newTheme
-                            sessionManager.appTheme = newTheme
-                        }
-                    )
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = baseDensity.density,
+                    fontScale = baseDensity.fontScale * fontScaleMultiplier
+                )
+            ) {
+                MyApplicationTheme(
+                    appTheme = currentTheme,
+                    darkTheme = isDarkTheme
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        MainAppNav(
+                            currentTheme = currentTheme,
+                            onThemeChange = { newTheme ->
+                                currentTheme = newTheme
+                                sessionManager.appTheme = newTheme
+                            },
+                            onTextScaleChange = { newScale ->
+                                currentTextScale = newScale
+                                sessionManager.textScale = newScale
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -135,7 +203,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppNav(
     currentTheme: String = "Dark Cyan",
-    onThemeChange: (String) -> Unit = {}
+    onThemeChange: (String) -> Unit = {},
+    onTextScaleChange: (String) -> Unit = {}
 ) {
     val navigationStack = remember { mutableStateListOf(AppScreen.SPLASH) }
     val context = LocalContext.current
@@ -144,10 +213,85 @@ fun MainAppNav(
     val authViewModel = remember { AuthViewModel(authRepository) }
 
     var activeClaimText by remember { mutableStateOf("") }
+    var quickClaimPrefill by remember { mutableStateOf("") }
     var activeImageUri by remember { mutableStateOf<Uri?>(null) }
     var activeScanResult by remember { mutableStateOf<AnalysisResultDto?>(null) }
 
+    var isAppLocked by remember { mutableStateOf(false) }
+    var backgroundTimestamp by remember { mutableStateOf(0L) }
+    var lastInteractionMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     val currentScreen = navigationStack.lastOrNull() ?: AppScreen.HOME
+    val latestCurrentScreen by androidx.compose.runtime.rememberUpdatedState(currentScreen)
+
+    LaunchedEffect(Unit) {
+        TruthLensNotificationHelper.syncReminderSchedules(context, sessionManager)
+    }
+
+    LaunchedEffect(isAppLocked, sessionManager.biometricLockEnabled, sessionManager.autoLockTimeout, currentScreen) {
+        val timeoutMillis = BiometricPromptManager.computeAutoLockTimeoutMillis(sessionManager.autoLockTimeout)
+        if (timeoutMillis <= 0L) return@LaunchedEffect
+
+        val isAuthScreen = currentScreen == AppScreen.LOGIN ||
+            currentScreen == AppScreen.SPLASH ||
+            currentScreen == AppScreen.ONBOARDING ||
+            currentScreen == AppScreen.SIGN_UP ||
+            currentScreen == AppScreen.FORGOT_PASSWORD
+
+        if (isAuthScreen || isAppLocked || !sessionManager.biometricLockEnabled || !sessionManager.isLoggedIn) {
+            return@LaunchedEffect
+        }
+
+        while (!isAppLocked && sessionManager.biometricLockEnabled && sessionManager.isLoggedIn) {
+            val idleMs = System.currentTimeMillis() - lastInteractionMillis
+            if (idleMs >= timeoutMillis && !BiometricPromptManager.isPromptActive) {
+                isAppLocked = true
+                break
+            }
+            delay(1000L)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                if (!BiometricPromptManager.isPromptActive) {
+                    backgroundTimestamp = System.currentTimeMillis()
+                }
+            } else if (event == Lifecycle.Event.ON_START) {
+                if (BiometricPromptManager.isPromptActive || isAppLocked) {
+                    return@LifecycleEventObserver
+                }
+                val screenNow = latestCurrentScreen
+                val isAuthFlowScreen = screenNow == AppScreen.LOGIN ||
+                    screenNow == AppScreen.SPLASH ||
+                    screenNow == AppScreen.ONBOARDING ||
+                    screenNow == AppScreen.SIGN_UP ||
+                    screenNow == AppScreen.FORGOT_PASSWORD
+
+                if (
+                    BiometricPromptManager.shouldAutoLockOnForeground(
+                        biometricEnabled = sessionManager.biometricLockEnabled,
+                        isLoggedIn = sessionManager.isLoggedIn,
+                        timeoutStr = sessionManager.autoLockTimeout,
+                        backgroundTimestamp = backgroundTimestamp,
+                        nowMillis = System.currentTimeMillis(),
+                        isPromptActiveNow = BiometricPromptManager.isPromptActive,
+                        isAuthFlowScreen = isAuthFlowScreen
+                    )
+                ) {
+                    isAppLocked = true
+                }
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     fun navigateTo(screen: AppScreen) {
         if (navigationStack.lastOrNull() != screen) {
@@ -172,33 +316,66 @@ fun MainAppNav(
         when (index) {
             0 -> switchTab(AppScreen.HOME)
             1 -> switchTab(AppScreen.SCAN)
-            2 -> switchTab(AppScreen.TIPS)
+            2 -> switchTab(AppScreen.CHAT)
             3 -> switchTab(AppScreen.HISTORY)
             4 -> switchTab(AppScreen.PROFILE)
         }
     }
 
-    // Android System Back Button Handler
+    // Android System Back Button Handler (consume Back when AppLockOverlay is active so it cannot be bypassed)
     BackHandler(
-        enabled = navigationStack.size > 1 &&
-                currentScreen != AppScreen.LOGIN &&
-                currentScreen != AppScreen.HOME
+        enabled = isAppLocked ||
+                (navigationStack.size > 1 &&
+                    currentScreen != AppScreen.LOGIN &&
+                    currentScreen != AppScreen.HOME)
     ) {
-        goBack()
+        if (!isAppLocked) {
+            goBack()
+        }
     }
 
-    Crossfade(
-        targetState = currentScreen,
-        animationSpec = tween(durationMillis = 500),
-        label = "AppScreenTransition"
-    ) { screen ->
-        when (screen) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        lastInteractionMillis = System.currentTimeMillis()
+                    }
+                }
+            }
+    ) {
+        if (isAppLocked) {
+            AppLockOverlay(
+                onUnlockSuccess = {
+                    lastInteractionMillis = System.currentTimeMillis()
+                    isAppLocked = false
+                },
+                onLogoutClick = {
+                    isAppLocked = false
+                    authViewModel.logout {
+                        navigationStack.clear()
+                        navigationStack.add(AppScreen.LOGIN)
+                    }
+                }
+            )
+        } else {
+            Crossfade(
+                targetState = currentScreen,
+                animationSpec = tween(durationMillis = 220),
+                label = "AppScreenTransition"
+            ) { screen ->
+                when (screen) {
             AppScreen.SPLASH -> {
                 SplashScreen(
                     onSplashFinished = {
                         navigationStack.clear()
                         if (authRepository.isLoggedIn()) {
                             navigationStack.add(AppScreen.HOME)
+                            if (sessionManager.biometricLockEnabled) {
+                                isAppLocked = true
+                            }
                         } else {
                             navigationStack.add(AppScreen.ONBOARDING)
                         }
@@ -216,6 +393,20 @@ fun MainAppNav(
                 LoginScreen(
                     authViewModel = authViewModel,
                     onLoginSuccess = {
+                        lastInteractionMillis = System.currentTimeMillis()
+                        val alertTriggered = TruthLensNotificationHelper.notifyLoginAlert(
+                            context = context,
+                            sessionManager = sessionManager,
+                            email = sessionManager.currentUserEmail,
+                            token = sessionManager.authToken
+                        )
+                        if (alertTriggered) {
+                            Toast.makeText(
+                                context,
+                                "Login alert sent for ${sessionManager.currentUserEmail}",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                         navigationStack.clear()
                         navigationStack.add(AppScreen.HOME)
                     },
@@ -223,6 +414,7 @@ fun MainAppNav(
                         navigateTo(AppScreen.SIGN_UP)
                     },
                     onForgotPasswordClick = {
+                        authViewModel.setResetPasswordEmail("")
                         navigateTo(AppScreen.FORGOT_PASSWORD)
                     }
                 )
@@ -242,35 +434,13 @@ fun MainAppNav(
             AppScreen.FORGOT_PASSWORD -> {
                 ForgotPasswordScreen(
                     authViewModel = authViewModel,
-                    onSendCodeClick = { email ->
-                        authViewModel.setResetPasswordEmail(email)
-                        navigateTo(AppScreen.OTP_VERIFICATION)
+                    onResetPasswordSuccess = {
+                        sessionManager.clearSession()
+                        navigationStack.clear()
+                        navigationStack.add(AppScreen.LOGIN)
                     },
                     onBackToLoginClick = {
                         goBack()
-                    }
-                )
-            }
-            AppScreen.OTP_VERIFICATION -> {
-                OtpVerificationScreen(
-                    authViewModel = authViewModel,
-                    email = authViewModel.resetEmail.collectAsState().value,
-                    onVerifyClick = {
-                        navigateTo(AppScreen.RESET_PASSWORD)
-                    },
-                    onResendClick = { }
-                )
-            }
-            AppScreen.RESET_PASSWORD -> {
-                ResetPasswordScreen(
-                    authViewModel = authViewModel,
-                    email = authViewModel.resetEmail.collectAsState().value,
-                    onBackClick = {
-                        goBack()
-                    },
-                    onUpdatePasswordSuccess = {
-                        navigationStack.clear()
-                        navigationStack.add(AppScreen.LOGIN)
                     }
                 )
             }
@@ -291,6 +461,7 @@ fun MainAppNav(
             }
             AppScreen.HOME -> {
                 HomeScreen(
+                    currentTheme = currentTheme,
                     onBackToSplash = {
                         navigateTo(AppScreen.PRESENTATION_BOARD)
                     },
@@ -298,16 +469,30 @@ fun MainAppNav(
                         navigateTo(AppScreen.CHAT)
                     },
                     onScanNewsClick = {
-                        navigateTo(AppScreen.SCAN)
+                        quickClaimPrefill = ""
+                        navigateTo(AppScreen.NEWS_SCAN_INPUT)
                     },
                     onScanImageClick = {
-                        navigateTo(AppScreen.CAMERA_SCAN)
+                        navigateTo(AppScreen.IMAGE_INPUT)
                     },
                     onCheckUrlClick = {
+                        activeClaimText = ""
+                        activeScanResult = null
                         navigateTo(AppScreen.URL_ANALYSIS)
                     },
                     onScanHistoryClick = {
                         navigateTo(AppScreen.HISTORY)
+                    },
+                    onOpenTrendScoreClick = {
+                        navigateTo(AppScreen.TOPIC_INSIGHTS)
+                    },
+                    onQuickFactCheckClick = { claim ->
+                        quickClaimPrefill = claim
+                        navigateTo(AppScreen.NEWS_SCAN_INPUT)
+                    },
+                    onRecentScanClick = { scanDto ->
+                        activeScanResult = scanDto.toAnalysisResultDto()
+                        navigateTo(AppScreen.RESULT)
                     },
                     onTabSelected = { index ->
                         selectBottomTab(index)
@@ -316,34 +501,57 @@ fun MainAppNav(
             }
             AppScreen.SCAN -> {
                 ScanScreen(
+                    currentTheme = currentTheme,
                     onBackClick = {
                         goBack()
                     },
-                    onScanFinished = {
-                        navigateTo(AppScreen.ANALYSIS)
+                    onScanNewsCardClick = {
+                        quickClaimPrefill = ""
+                        navigateTo(AppScreen.NEWS_SCAN_INPUT)
                     },
-                    onScanNewsClick = { text ->
-                        activeImageUri = null
-                        activeClaimText = text
-                        navigateTo(AppScreen.ANALYSIS)
+                    onScanImageCardClick = {
+                        navigateTo(AppScreen.IMAGE_INPUT)
                     },
-                    onScanImageClick = { uri, text ->
-                        activeImageUri = uri
-                        activeClaimText = text
-                        navigateTo(AppScreen.ANALYSIS)
-                    },
-                    onScanUrlClick = { url ->
-                        activeImageUri = null
-                        activeClaimText = url
-                        navigateTo(AppScreen.ANALYSIS)
+                    onAiAssistantCardClick = {
+                        navigateTo(AppScreen.CHAT)
                     },
                     onTabSelected = { index ->
                         selectBottomTab(index)
                     }
                 )
             }
+            AppScreen.NEWS_SCAN_INPUT -> {
+                NewsScanInputScreen(
+                    currentTheme = currentTheme,
+                    initialClaim = quickClaimPrefill,
+                    onBackClick = {
+                        quickClaimPrefill = ""
+                        goBack()
+                    },
+                    onScanNewsSubmit = { textOrUrl ->
+                        quickClaimPrefill = ""
+                        activeImageUri = null
+                        activeClaimText = textOrUrl
+                        navigateTo(AppScreen.ANALYSIS)
+                    }
+                )
+            }
+            AppScreen.IMAGE_INPUT -> {
+                ImageScanInputScreen(
+                    currentTheme = currentTheme,
+                    onBackClick = {
+                        goBack()
+                    },
+                    onScanImageSubmit = { uri, ocrText ->
+                        activeImageUri = uri
+                        activeClaimText = ocrText
+                        navigateTo(AppScreen.ANALYSIS)
+                    }
+                )
+            }
             AppScreen.TIPS -> {
                 TipsScreen(
+                    currentTheme = currentTheme,
                     onBackClick = {
                         goBack()
                     },
@@ -444,6 +652,7 @@ fun MainAppNav(
             }
             AppScreen.PRIVACY_SECURITY -> {
                 PrivacySecurityScreen(
+                    currentTheme = currentTheme,
                     onBackClick = {
                         goBack()
                     },
@@ -489,9 +698,11 @@ fun MainAppNav(
                     },
                     onAnalysisSuccess = { result ->
                         activeScanResult = result
+                        navigationStack.removeAll { it == AppScreen.ANALYSIS }
                         navigateTo(AppScreen.COMPLETE)
                     },
                     onAnalysisComplete = {
+                        navigationStack.removeAll { it == AppScreen.ANALYSIS }
                         navigateTo(AppScreen.COMPLETE)
                     }
                 )
@@ -500,9 +711,11 @@ fun MainAppNav(
                 CompleteScreen(
                     analysisResult = activeScanResult,
                     onViewResultClick = {
+                        navigationStack.removeAll { it == AppScreen.COMPLETE }
                         navigateTo(AppScreen.RESULT)
                     },
                     onBackToHomeClick = {
+                        navigationStack.removeAll { it == AppScreen.COMPLETE }
                         switchTab(AppScreen.HOME)
                     }
                 )
@@ -543,11 +756,13 @@ fun MainAppNav(
             }
             AppScreen.HISTORY -> {
                 HistoryScreen(
+                    currentTheme = currentTheme,
                     onBackClick = {
                         goBack()
                     },
-                    onItemClick = {
-                        navigateTo(AppScreen.TRUST_SCORE_EXPLANATION)
+                    onItemClick = { scanDto ->
+                        activeScanResult = scanDto.toAnalysisResultDto()
+                        navigateTo(AppScreen.RESULT)
                     },
                     onTabSelected = { index ->
                         selectBottomTab(index)
@@ -569,8 +784,12 @@ fun MainAppNav(
             }
             AppScreen.CHAT -> {
                 ChatScreen(
+                    currentTheme = currentTheme,
                     onBackClick = {
                         goBack()
+                    },
+                    onTabSelected = { index ->
+                        selectBottomTab(index)
                     }
                 )
             }
@@ -596,6 +815,7 @@ fun MainAppNav(
             }
             AppScreen.PROFILE -> {
                 ProfileScreen(
+                    currentTheme = currentTheme,
                     onNavigateToPersonalInfo = {
                         navigateTo(AppScreen.PROFILE_SETUP)
                     },
@@ -626,6 +846,7 @@ fun MainAppNav(
                 SettingsScreen(
                     currentTheme = currentTheme,
                     onThemeChange = onThemeChange,
+                    onTextScaleChange = onTextScaleChange,
                     onBackClick = {
                         goBack()
                     },
@@ -636,7 +857,8 @@ fun MainAppNav(
                         navigateTo(AppScreen.PROFILE_SETUP)
                     },
                     onNavigateToChangePassword = {
-                        navigateTo(AppScreen.RESET_PASSWORD)
+                        authViewModel.setResetPasswordEmail(sessionManager.currentUserEmail)
+                        navigateTo(AppScreen.FORGOT_PASSWORD)
                     },
                     onNavigateToPreferences = {
                         navigateTo(AppScreen.PROFILE_SETUP)
@@ -703,6 +925,189 @@ fun MainAppNav(
                         goBack()
                     }
                 )
+                }
+            }
+        }
+    }
+}
+}
+
+@Composable
+fun AppLockOverlay(
+    onUnlockSuccess: () -> Unit,
+    onLogoutClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findFragmentActivity() }
+    val palette = LocalAppPalette.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnUnlock by androidx.compose.runtime.rememberUpdatedState(onUnlockSuccess)
+    var availabilityState by remember {
+        mutableStateOf(
+            activity?.let { BiometricPromptManager(it).checkAvailability() }
+                ?: BiometricAvailability.UNSUPPORTED
+        )
+    }
+    var lockStatusMessage by remember {
+        mutableStateOf("App is locked to protect your personal fact-check session and data.")
+    }
+
+    fun triggerBiometricUnlock() {
+        val host = activity
+        if (host == null) {
+            availabilityState = BiometricAvailability.UNSUPPORTED
+            lockStatusMessage = "Unable to launch biometric prompt in this context. Please log out."
+            return
+        }
+        val promptMgr = BiometricPromptManager(host)
+        val availability = promptMgr.checkAvailability()
+        availabilityState = availability
+        if (availability == BiometricAvailability.READY) {
+            promptMgr.showBiometricPrompt(
+                onSuccess = { latestOnUnlock() },
+                onCancelled = {
+                    lockStatusMessage = "Authentication cancelled. Tap 'Unlock with Biometrics' to try again."
+                },
+                onError = { err ->
+                    lockStatusMessage = "Authentication required: $err"
+                    Toast.makeText(context, "Lock Error: $err", Toast.LENGTH_SHORT).show()
+                },
+                onFailed = {
+                    lockStatusMessage = "Biometric not recognized. Please try again."
+                    Toast.makeText(context, "Authentication failed. Try again.", Toast.LENGTH_SHORT).show()
+                },
+                onUnavailable = { status, msg ->
+                    availabilityState = status
+                    lockStatusMessage = "$msg Please log out or enroll biometrics in device Settings."
+                }
+            )
+        } else {
+            lockStatusMessage = "${promptMgr.availabilityMessage(availability)} Please log out or update device security settings."
+        }
+    }
+
+    // Trigger biometric prompt cleanly once the Activity window is RESUMED (re-evaluates if returning from OS Settings)
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && !BiometricPromptManager.isPromptActive) {
+                triggerBiometricUnlock()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(obs)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !BiometricPromptManager.isPromptActive) {
+            triggerBiometricUnlock()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                brush = Brush.verticalGradient(
+                    colors = palette.bgColors
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+            border = BorderStroke(1.dp, palette.accent),
+            modifier = Modifier
+                .fillMaxWidth(0.88f)
+                .padding(20.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawLockIcon(color = palette.accent, strokeWidth = 5f)
+                    }
+                }
+
+                Text(
+                    text = "TruthLens App Locked",
+                    color = palette.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                Text(
+                    text = lockStatusMessage,
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 16.sp
+                )
+
+                Button(
+                    onClick = { triggerBiometricUnlock() },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Text(
+                        text = "Unlock with Biometrics",
+                        color = palette.onAccent,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+
+                if (availabilityState == BiometricAvailability.NONE_ENROLLED && activity != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.accent.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { BiometricPromptManager(activity).openBiometricEnrollSettings() }
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(12.dp)
+                        ) {
+                            Text(
+                                text = "Open Biometric Settings",
+                                color = palette.accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0x26F87171),
+                    border = BorderStroke(1.dp, Color(0x4DF87171)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onLogoutClick() }
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(12.dp)
+                    ) {
+                        Text(
+                            text = "Log Out of Account",
+                            color = LowTrustRed,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
             }
         }
     }

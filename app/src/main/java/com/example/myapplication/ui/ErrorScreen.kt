@@ -37,18 +37,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun ErrorScreen(
     onTryAgainClick: () -> Unit = {},
     onBackToScanClick: () -> Unit = {}
 ) {
+    val palette = LocalAppPalette.current
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -169,7 +171,7 @@ fun ErrorScreen(
                     // Title: Unable to Analyze Content
                     Text(
                         text = "Unable to Analyze Content",
-                        color = Color.White,
+                        color = palette.textPrimary,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp,
@@ -181,7 +183,7 @@ fun ErrorScreen(
                     // Subtitle
                     Text(
                         text = "We couldn't complete your request. Please review the content and try again.",
-                        color = Color(0xFF94A3B8),
+                        color = palette.textSecondary,
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         textAlign = TextAlign.Center,
@@ -193,8 +195,8 @@ fun ErrorScreen(
                     // Quick Troubleshooting Card
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -203,7 +205,7 @@ fun ErrorScreen(
                         ) {
                             Text(
                                 text = "Quick Troubleshooting",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -228,7 +230,7 @@ fun ErrorScreen(
                     ) {
                         Button(
                             onClick = onTryAgainClick,
-                            colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -236,7 +238,7 @@ fun ErrorScreen(
                         ) {
                             Text(
                                 text = "Try Again",
-                                color = DarkNavyStart,
+                                color = palette.onAccent,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -244,8 +246,8 @@ fun ErrorScreen(
 
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(52.dp)
@@ -258,7 +260,7 @@ fun ErrorScreen(
                             ) {
                                 Text(
                                     text = "Back to Scan",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -270,7 +272,7 @@ fun ErrorScreen(
 
                     Text(
                         text = "Think. Verify. Share.",
-                        color = Color(0xFF64748B),
+                        color = palette.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -282,6 +284,7 @@ fun ErrorScreen(
 
 @Composable
 fun TroubleshootRow(iconEmoji: String, text: String) {
+    val palette = LocalAppPalette.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
@@ -300,7 +303,7 @@ fun TroubleshootRow(iconEmoji: String, text: String) {
 
         Text(
             text = text,
-            color = Color(0xFF94A3B8),
+            color = palette.textSecondary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )

@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.cardview.widget.CardView;
 
 import com.example.myapplication.data.network.ProfilePictureUploader;
+import com.example.myapplication.data.network.repository.SessionManager;
 
 import java.io.InputStream;
 import android.graphics.Bitmap;
@@ -34,9 +35,9 @@ public class ProfileActivity extends AppCompatActivity {
     private TextView tvStatusMessage;
     private CardView btnEditProfilePicture;
 
-    // Current user identifier (from login session)
-    private int currentUserId = 1;
-    private String currentUserEmail = "alex@example.com";
+    // Current user identifier resolved from login session
+    private int currentUserId = 0;
+    private String currentUserEmail = "";
 
     // Modern Android Photo Picker Launcher
     private final ActivityResultLauncher<String> photoPickerLauncher =
@@ -46,6 +47,10 @@ public class ProfileActivity extends AppCompatActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_profile);
+
+        SessionManager sessionManager = new SessionManager(this);
+        currentUserId = sessionManager.getCurrentUserId();
+        currentUserEmail = sessionManager.getCurrentUserEmail();
 
         initViews();
         loadSavedProfilePicture();
@@ -130,33 +135,77 @@ public class ProfileActivity extends AppCompatActivity {
         }
     }
 
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final java.util.concurrent.ExecutorService imageExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    @Override
+    protected void onDestroy() {
+        imageExecutor.shutdownNow();
+        super.onDestroy();
+    }
+
     private void displayUriImage(Uri uri) {
-        try {
-            InputStream is = getContentResolver().openInputStream(uri);
-            if (is != null) {
-                Bitmap bitmap = BitmapFactory.decodeStream(is);
-                ivProfilePicture.setImageBitmap(bitmap);
-                is.close();
+        imageExecutor.execute(() -> {
+            InputStream boundsStream = null;
+            InputStream decodeStream = null;
+            try {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                boundsStream = getContentResolver().openInputStream(uri);
+                if (boundsStream != null) {
+                    BitmapFactory.decodeStream(boundsStream, null, bounds);
+                }
+                int sampleSize = 1;
+                while (bounds.outWidth / sampleSize > 512 || bounds.outHeight / sampleSize > 512) {
+                    sampleSize *= 2;
+                }
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = sampleSize;
+                decodeStream = getContentResolver().openInputStream(uri);
+                if (decodeStream != null) {
+                    Bitmap bitmap = BitmapFactory.decodeStream(decodeStream, null, opts);
+                    if (bitmap != null) {
+                        mainHandler.post(() -> {
+                            if (!isFinishing() && !isDestroyed()) {
+                                ivProfilePicture.setImageBitmap(bitmap);
+                            }
+                        });
+                    }
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            } finally {
+                try { if (boundsStream != null) boundsStream.close(); } catch (Exception ignored) {}
+                try { if (decodeStream != null) decodeStream.close(); } catch (Exception ignored) {}
             }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        });
     }
 
     private void loadRemoteImage(String imageUrl) {
-        new Thread(() -> {
+        imageExecutor.execute(() -> {
+            java.net.HttpURLConnection conn = null;
+            InputStream in = null;
             try {
-                InputStream in = new java.net.URL(imageUrl).openStream();
+                conn = (java.net.HttpURLConnection) new java.net.URL(imageUrl).openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+                in = conn.getInputStream();
                 Bitmap bmp = BitmapFactory.decodeStream(in);
-                new Handler(Looper.getMainLooper()).post(() -> {
-                    if (bmp != null) {
-                        ivProfilePicture.setImageBitmap(bmp);
-                    }
-                });
+                if (bmp != null) {
+                    mainHandler.post(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            ivProfilePicture.setImageBitmap(bmp);
+                        }
+                    });
+                }
             } catch (Exception e) {
                 e.printStackTrace();
+            } finally {
+                try { if (in != null) in.close(); } catch (Exception ignored) {}
+                if (conn != null) conn.disconnect();
             }
-        }).start();
+        });
     }
 }
 

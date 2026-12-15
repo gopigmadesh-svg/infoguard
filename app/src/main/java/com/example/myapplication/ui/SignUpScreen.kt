@@ -22,15 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.runtime.collectAsState
-import com.example.myapplication.data.network.repository.AuthRepository
-import com.example.myapplication.data.network.repository.SessionManager
-import com.example.myapplication.ui.viewmodel.AuthViewModel
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +45,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.data.network.repository.AuthRepository
+import com.example.myapplication.data.network.repository.SessionManager
+import com.example.myapplication.ui.theme.LocalAppPalette
+import com.example.myapplication.ui.viewmodel.AuthViewModel
+
+
 
 @Composable
 fun SignUpScreen(
@@ -63,68 +67,64 @@ fun SignUpScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val serverError by viewModel.errorMessage.collectAsState()
 
-    var fullName by remember { mutableStateOf("Alex Morgan") }
-    var email by remember { mutableStateOf("alex@example.com") }
-    var password by remember { mutableStateOf("password123") }
-    var confirmPassword by remember { mutableStateOf("password123") }
-    var agreeToTerms by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var localError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        viewModel.clearError()
+        name = ""
+        email = ""
+        password = ""
+        confirmPassword = ""
+        localError = null
+    }
 
     fun validateAndSignUp() {
-        val trimmedName = fullName.trim()
+        val trimmedName = name.trim()
         val trimmedEmail = email.trim()
         val trimmedPass = password.trim()
         val trimmedConfirm = confirmPassword.trim()
 
         if (trimmedName.isEmpty()) {
-            errorMessage = "Please enter your full name."
-            Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+            localError = "Please enter your full name."
+            Toast.makeText(context, localError, Toast.LENGTH_SHORT).show()
             return
         }
 
         if (trimmedEmail.isEmpty()) {
-            errorMessage = "Please enter your email address."
-            Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+            localError = "Please enter your email address."
+            Toast.makeText(context, localError, Toast.LENGTH_SHORT).show()
             return
         }
 
         if (!Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
-            errorMessage = "Please enter a valid email address."
-            Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        if (trimmedPass.isEmpty()) {
-            errorMessage = "Please enter a password."
-            Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+            localError = "Please enter a valid email address."
+            Toast.makeText(context, localError, Toast.LENGTH_SHORT).show()
             return
         }
 
         if (trimmedPass.length < 8) {
-            errorMessage = "Password must be at least 8 characters long."
-            Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+            localError = "Password must be at least 8 characters long."
+            Toast.makeText(context, localError, Toast.LENGTH_SHORT).show()
             return
         }
 
         if (trimmedPass != trimmedConfirm) {
-            errorMessage = "Passwords do not match."
-            Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
+            localError = "Passwords do not match."
+            Toast.makeText(context, localError, Toast.LENGTH_SHORT).show()
             return
         }
 
-        if (!agreeToTerms) {
-            errorMessage = "Please agree to the Terms & Privacy Policy to continue."
-            Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        errorMessage = null
+        localError = null
         viewModel.signUp(
             name = trimmedName,
             email = trimmedEmail,
             pass = trimmedPass,
-            onSuccess = { user ->
-                Toast.makeText(context, "Account created successfully! Welcome ${user.name ?: ""}", Toast.LENGTH_SHORT).show()
+            onSuccess = { _ ->
+                Toast.makeText(context, "Account created successfully!", Toast.LENGTH_SHORT).show()
                 onSignUpSuccess()
             },
             onError = { err ->
@@ -133,12 +133,13 @@ fun SignUpScreen(
         )
     }
 
+    val palette = LocalAppPalette.current
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -158,8 +159,9 @@ fun SignUpScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 24.dp, vertical = 44.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.Start
         ) {
             // 1. Top Header Branding
             item {
@@ -171,8 +173,8 @@ fun SignUpScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0x331E293B),
-                            border = BorderStroke(1.5.dp, TealGlow),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.5.dp, palette.accent),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(
@@ -180,8 +182,8 @@ fun SignUpScreen(
                                 modifier = Modifier.padding(8.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawShieldPath(color = TealBright, isStroke = true, strokeWidth = 3f)
-                                    drawCheckmarkPath(color = Color.White, strokeWidth = 3f)
+                                    drawShieldPath(color = palette.accent, isStroke = true, strokeWidth = 3f)
+                                    drawCheckmarkPath(color = palette.textPrimary, strokeWidth = 3f)
                                 }
                             }
                         }
@@ -191,7 +193,7 @@ fun SignUpScreen(
                         Column {
                             Text(
                                 text = "TruthLens",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp
@@ -206,28 +208,33 @@ fun SignUpScreen(
                         }
                     }
 
-                    // Top-right Person glass button
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
-                        modifier = Modifier.size(42.dp)
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clickable { onNavigateToLogin() }
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.padding(10.dp)
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawPersonIcon(color = Color(0xFF94A3B8), strokeWidth = 3f)
+                                drawBackArrowIcon(color = palette.textSecondary, strokeWidth = 3f)
                             }
                         }
                     }
                 }
             }
 
-            // 2. Title Section
+            // 2. Title & Input Form Section
             item {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp)
+                ) {
                     Text(
                         text = "JOIN TRUTHLENS",
                         color = TealBright,
@@ -236,292 +243,263 @@ fun SignUpScreen(
                         letterSpacing = 1.5.sp
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = if (isLoading) "Creating Account..." else "Create Account",
-                        color = Color.White,
+                        text = "Create Account",
+                        color = palette.textPrimary,
                         fontSize = 32.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "Sign up to access AI verification tools and save evidence.",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 13.sp
+                        text = "Sign up to start verifying claims and analyzing news.",
+                        color = palette.textSecondary,
+                        fontSize = 14.sp
                     )
-                }
-            }
 
-            // 3. Form Input Fields
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // Full Name
-                    Column {
-                        Text(
-                            text = "FULL NAME",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = fullName,
-                            onValueChange = {
-                                fullName = it
-                                errorMessage = null
-                            },
-                            singleLine = true,
-                            leadingIcon = {
-                                Box(modifier = Modifier.size(20.dp)) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        drawPersonIcon(color = CyanAccent, strokeWidth = 3f)
-                                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // Full Name Input Field
+                    Text(
+                        text = "FULL NAME",
+                        color = palette.textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = {
+                            name = it
+                            localError = null
+                            viewModel.clearError()
+                        },
+                        placeholder = {
+                            Text(
+                                text = "John Doe",
+                                color = palette.textSecondary,
+                                fontSize = 14.sp
+                            )
+                        },
+                        singleLine = true,
+                        leadingIcon = {
+                            Box(modifier = Modifier.size(20.dp)) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawPersonIcon(color = palette.accentSecondary, strokeWidth = 3f)
                                 }
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyanAccent,
-                                unfocusedBorderColor = Color(0x33FFFFFF),
-                                focusedContainerColor = Color(0xFF0F172A),
-                                unfocusedContainerColor = Color(0xFF0F172A),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.accentSecondary,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedContainerColor = palette.inputBg,
+                            unfocusedContainerColor = palette.inputBg,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                    // Email Address
-                    Column {
-                        Text(
-                            text = "EMAIL ADDRESS",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = {
-                                email = it
-                                errorMessage = null
-                            },
-                            singleLine = true,
-                            leadingIcon = {
-                                Box(modifier = Modifier.size(20.dp)) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        drawEmailIcon(color = CyanAccent, strokeWidth = 3f)
-                                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Email Input Field
+                    Text(
+                        text = "EMAIL ADDRESS",
+                        color = palette.textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = {
+                            email = it
+                            localError = null
+                            viewModel.clearError()
+                        },
+                        placeholder = {
+                            Text(
+                                text = "name@example.com",
+                                color = palette.textSecondary,
+                                fontSize = 14.sp
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        leadingIcon = {
+                            Box(modifier = Modifier.size(20.dp)) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawEmailIcon(color = palette.accentSecondary, strokeWidth = 3f)
                                 }
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyanAccent,
-                                unfocusedBorderColor = Color(0x33FFFFFF),
-                                focusedContainerColor = Color(0xFF0F172A),
-                                unfocusedContainerColor = Color(0xFF0F172A),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.accentSecondary,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedContainerColor = palette.inputBg,
+                            unfocusedContainerColor = palette.inputBg,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                    // Password
-                    Column {
-                        Text(
-                            text = "PASSWORD",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = {
-                                password = it
-                                errorMessage = null
-                            },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            leadingIcon = {
-                                Box(modifier = Modifier.size(20.dp)) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        drawLockIcon(color = CyanAccent, strokeWidth = 3f)
-                                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Password Input Field
+                    Text(
+                        text = "PASSWORD",
+                        color = palette.textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            localError = null
+                            viewModel.clearError()
+                        },
+                        placeholder = {
+                            Text(
+                                text = "••••••••••••",
+                                color = palette.textSecondary,
+                                fontSize = 14.sp
+                            )
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        leadingIcon = {
+                            Box(modifier = Modifier.size(20.dp)) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawLockIcon(color = palette.accentSecondary, strokeWidth = 3f)
                                 }
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyanAccent,
-                                unfocusedBorderColor = Color(0x33FFFFFF),
-                                focusedContainerColor = Color(0xFF0F172A),
-                                unfocusedContainerColor = Color(0xFF0F172A),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.accentSecondary,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedContainerColor = palette.inputBg,
+                            unfocusedContainerColor = palette.inputBg,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                    // Confirm Password
-                    Column {
-                        Text(
-                            text = "CONFIRM PASSWORD",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = confirmPassword,
-                            onValueChange = {
-                                confirmPassword = it
-                                errorMessage = null
-                            },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            leadingIcon = {
-                                Box(modifier = Modifier.size(20.dp)) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        drawLockIcon(color = CyanAccent, strokeWidth = 3f)
-                                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Confirm Password Input Field
+                    Text(
+                        text = "CONFIRM PASSWORD",
+                        color = palette.textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    OutlinedTextField(
+                        value = confirmPassword,
+                        onValueChange = {
+                            confirmPassword = it
+                            localError = null
+                            viewModel.clearError()
+                        },
+                        placeholder = {
+                            Text(
+                                text = "••••••••••••",
+                                color = palette.textSecondary,
+                                fontSize = 14.sp
+                            )
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        leadingIcon = {
+                            Box(modifier = Modifier.size(20.dp)) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawLockIcon(color = palette.accentSecondary, strokeWidth = 3f)
                                 }
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyanAccent,
-                                unfocusedBorderColor = Color(0x33FFFFFF),
-                                focusedContainerColor = Color(0xFF0F172A),
-                                unfocusedContainerColor = Color(0xFF0F172A),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.accentSecondary,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedContainerColor = palette.inputBg,
+                            unfocusedContainerColor = palette.inputBg,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                    if (errorMessage != null) {
+                    val displayError = localError ?: serverError
+                    if (displayError != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = errorMessage!!,
+                            text = displayError,
                             color = LowTrustRed,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                }
-            }
 
-            // 4. Terms & Privacy Checkbox Row
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { agreeToTerms = !agreeToTerms }
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (agreeToTerms) TealBright else Color(0xFF0F172A),
-                        border = BorderStroke(1.dp, if (agreeToTerms) TealBright else Color(0x33FFFFFF)),
-                        modifier = Modifier.size(20.dp)
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // Sign Up CTA Button
+                    Button(
+                        onClick = { validateAndSignUp() },
+                        enabled = !isLoading,
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (agreeToTerms) {
-                                Canvas(modifier = Modifier.size(10.dp)) {
-                                    drawCheckmarkPath(color = DarkNavyStart, strokeWidth = 2.5f)
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "I agree to the ",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            text = "Terms ",
-                            color = CyanAccent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "and ",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            text = "Privacy Policy",
-                            color = CyanAccent,
-                            fontSize = 12.sp,
+                            text = if (isLoading) "Creating Account..." else "Sign Up",
+                            color = palette.onAccent,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
 
-            val displayError = errorMessage ?: serverError
-            if (displayError != null) {
-                item {
-                    Text(
-                        text = displayError,
-                        color = LowTrustRed,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
-            }
-
-            // 5. Create Account Button
-            item {
-                Button(
-                    onClick = { validateAndSignUp() },
-                    enabled = !isLoading,
-                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                ) {
-                    Text(
-                        text = if (isLoading) "Creating Account..." else "Create Account",
-                        color = DarkNavyStart,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            // 6. Footer: Already have an account? Login
+            // 3. Footer Link: Sign In
             item {
                 Row(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp)
                 ) {
                     Text(
                         text = "Already have an account? ",
-                        color = Color(0xFF94A3B8),
+                        color = palette.textSecondary,
                         fontSize = 13.sp
                     )
                     Text(
-                        text = "Login",
-                        color = CyanAccent,
+                        text = "Sign In",
+                        color = palette.accentSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable { onNavigateToLogin() }

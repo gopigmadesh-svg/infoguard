@@ -1,13 +1,18 @@
 package com.example.myapplication.ui
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +20,15 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,11 +38,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -42,18 +52,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import com.example.myapplication.data.AiConversationStore
+import com.example.myapplication.data.StoredAiConversation
+import com.example.myapplication.data.StoredAiMessage
+import com.example.myapplication.data.network.repository.SessionManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -71,6 +89,10 @@ import com.example.myapplication.data.AiModelOption
 import com.example.myapplication.data.AiVerificationFocus
 import com.example.myapplication.data.ChatHistoryMessage
 import com.example.myapplication.data.network.client.NetworkConfig
+import com.example.myapplication.data.network.client.RetrofitClient
+import com.example.myapplication.ui.theme.LocalAppPalette
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -88,24 +110,39 @@ data class ChatMessage(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(
-    onBackClick: () -> Unit = {}
+    currentTheme: String = "Dark Cyan",
+    onBackClick: () -> Unit = {},
+    onTabSelected: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val isPreview = LocalInspectionMode.current
+    val palette = LocalAppPalette.current
     var inputText by remember { mutableStateOf("") }
     var isTyping by remember { mutableStateOf(false) }
+    var elapsedSeconds by remember { mutableIntStateOf(0) }
     var showConfigDialog by remember { mutableStateOf(false) }
+    var isDrawerOpen by remember { mutableStateOf(false) }
+    var drawerSearchQuery by remember { mutableStateOf("") }
+    var renamingConversation by remember { mutableStateOf<StoredAiConversation?>(null) }
+    var renameDraftText by remember { mutableStateOf("") }
+    var deletingConversation by remember { mutableStateOf<StoredAiConversation?>(null) }
+    var isLoadingRemoteDetail by remember { mutableStateOf(false) }
 
     var currentModel by remember { mutableStateOf(AiChatRepository.selectedModel) }
     var currentFocus by remember { mutableStateOf(AiChatRepository.selectedFocus) }
 
-    LaunchedEffect(Unit) {
-        AiChatRepository.loadPreferences(context)
-        currentModel = AiChatRepository.selectedModel
-        currentFocus = AiChatRepository.selectedFocus
-    }
-
+    val sessionManager = remember { SessionManager(context) }
+    val currentUserId = remember(sessionManager.currentUserId) { sessionManager.currentUserId }
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    var activeSendJob by remember { mutableStateOf<Job?>(null) }
+
+    fun newConversationId(): String =
+        "conv_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+
+    var activeConversationId by remember { mutableStateOf(newConversationId()) }
+    var activeConversationTitle by remember { mutableStateOf("New Chat") }
+    val savedConversations = remember { mutableStateListOf<StoredAiConversation>() }
 
     val messages = remember {
         mutableStateListOf(
@@ -117,6 +154,86 @@ fun ChatScreen(
         )
     }
 
+    fun refreshLocalConversationsList() {
+        val loaded = AiConversationStore.loadConversations(context, currentUserId)
+        savedConversations.clear()
+        savedConversations.addAll(loaded)
+    }
+
+    fun populateMessagesFromStored(conv: StoredAiConversation) {
+        messages.clear()
+        if (conv.messages.isEmpty()) {
+            messages.add(
+                ChatMessage(
+                    text = "Hi! I'm TruthLens AI, your fact-checking assistant. How can I help you verify claims in \"${conv.title}\"?",
+                    isUser = false
+                )
+            )
+        } else {
+            conv.messages.forEach { m ->
+                messages.add(
+                    ChatMessage(
+                        id = m.id,
+                        text = m.text,
+                        isUser = m.isUser,
+                        isError = m.isError,
+                        timestamp = m.timestamp.ifBlank { AiConversationStore.formatDisplayTime() }
+                    )
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        AiChatRepository.loadPreferences(context)
+        currentModel = AiChatRepository.selectedModel
+        currentFocus = AiChatRepository.selectedFocus
+    }
+
+    LaunchedEffect(currentUserId) {
+        if (!isPreview) {
+            refreshLocalConversationsList()
+            val savedActiveId = AiConversationStore.getActiveConversationId(context, currentUserId)
+            val activeStored = savedActiveId?.let { AiConversationStore.loadConversation(context, currentUserId, it) }
+            if (activeStored != null && activeStored.messages.isNotEmpty()) {
+                activeConversationId = activeStored.id
+                activeConversationTitle = activeStored.title
+                populateMessagesFromStored(activeStored)
+            }
+
+            if (currentUserId > 0) {
+                AiChatRepository.fetchConversations(currentUserId).onSuccess { remoteList ->
+                    val merged = AiConversationStore.mergeRemoteSummaries(context, currentUserId, remoteList)
+                    savedConversations.clear()
+                    savedConversations.addAll(merged)
+
+                    // If currently reopened active conversation had metadata synced without local turns, fetch full turns
+                    val currentActive = savedConversations.firstOrNull { it.id == activeConversationId }
+                    if (currentActive != null && currentActive.messages.isEmpty() && currentActive.remoteMessageCount > 0) {
+                        AiChatRepository.fetchConversationDetail(currentUserId, currentActive.id).onSuccess { detail ->
+                            val hydrated = AiConversationStore.applyRemoteDetail(context, currentUserId, detail)
+                            if (activeConversationId == hydrated.id) {
+                                activeConversationTitle = hydrated.title
+                                populateMessagesFromStored(hydrated)
+                            }
+                            refreshLocalConversationsList()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(isTyping) {
+        if (isTyping) {
+            elapsedSeconds = 0
+            while (isTyping) {
+                delay(1000L)
+                elapsedSeconds += 1
+            }
+        }
+    }
+
     val suggestedQuestions = listOf(
         "How do I spot fake news?",
         "Why was this claim flagged?",
@@ -125,6 +242,13 @@ fun ChatScreen(
     )
 
     fun startNewChat() {
+        if (isTyping || activeSendJob?.isActive == true) {
+            activeSendJob?.cancel()
+            isTyping = false
+        }
+        activeConversationId = newConversationId()
+        activeConversationTitle = "New Chat"
+        AiConversationStore.setActiveConversationId(context, currentUserId, null)
         messages.clear()
         messages.add(
             ChatMessage(
@@ -132,41 +256,130 @@ fun ChatScreen(
                 isUser = false
             )
         )
+        isDrawerOpen = false
     }
 
-    fun sendMessage(msgText: String) {
-        val trimmed = msgText.trim()
-        if (trimmed.isEmpty() || isTyping) return
+    fun openConversation(conv: StoredAiConversation) {
+        if (isTyping || activeSendJob?.isActive == true) {
+            activeSendJob?.cancel()
+            isTyping = false
+        }
+        val latestLocal = AiConversationStore.loadConversation(context, currentUserId, conv.id) ?: conv
+        activeConversationId = latestLocal.id
+        activeConversationTitle = latestLocal.title
+        AiConversationStore.setActiveConversationId(context, currentUserId, latestLocal.id)
+        populateMessagesFromStored(latestLocal)
+        isDrawerOpen = false
 
+        coroutineScope.launch {
+            if (!isPreview && currentUserId > 0 && latestLocal.messages.isEmpty() && latestLocal.remoteMessageCount > 0) {
+                isLoadingRemoteDetail = true
+                AiChatRepository.fetchConversationDetail(currentUserId, latestLocal.id).onSuccess { detail ->
+                    val hydrated = AiConversationStore.applyRemoteDetail(context, currentUserId, detail)
+                    if (activeConversationId == hydrated.id) {
+                        activeConversationTitle = hydrated.title
+                        populateMessagesFromStored(hydrated)
+                    }
+                    refreshLocalConversationsList()
+                }
+                isLoadingRemoteDetail = false
+            }
+            listState.animateScrollToItem((4 + messages.size - 1).coerceAtLeast(0))
+        }
+    }
+
+    fun sendMessage(msgText: String, clearConversationFirst: Boolean = false) {
+        val trimmed = msgText.trim()
+        if (trimmed.isEmpty() || isTyping || activeSendJob?.isActive == true) return
+
+        if (clearConversationFirst) {
+            messages.clear()
+        }
+
+        val targetConvId = activeConversationId
         val userMsg = ChatMessage(text = trimmed, isUser = true)
         messages.add(userMsg)
         inputText = ""
         isTyping = true
 
-        coroutineScope.launch {
-            // Scroll to user message
-            listState.animateScrollToItem(messages.size)
+        // Immediately save user turn in isolated AI Assistant storage
+        val storedAfterUser = AiConversationStore.appendTurn(
+            context = context,
+            userId = currentUserId,
+            conversationId = targetConvId,
+            message = StoredAiMessage(
+                id = userMsg.id,
+                text = userMsg.text,
+                isUser = true,
+                isError = false,
+                timestamp = userMsg.timestamp
+            )
+        )
+        activeConversationTitle = storedAfterUser.title
+        AiConversationStore.setActiveConversationId(context, currentUserId, targetConvId)
+        refreshLocalConversationsList()
 
-            // Pass previous conversation turns excluding the current prompt
-            val history = messages
-                .dropLast(1)
-                .filter { !it.isError }
-                .map { ChatHistoryMessage(it.text, it.isUser) }
+        val assistantMsgId = UUID.randomUUID().toString()
 
-            val responseText = AiChatRepository.fetchAiResponse(history, trimmed)
-            val isErrorResponse = responseText.startsWith("⚠️") || responseText.startsWith("Could not establish")
+        activeSendJob = coroutineScope.launch {
+            try {
+                listState.animateScrollToItem((4 + messages.size - 1).coerceAtLeast(0))
 
-            messages.add(
-                ChatMessage(
+                // Pass previous conversation turns ONLY from this conversation excluding the current prompt
+                val history = messages
+                    .dropLast(1)
+                    .filter { !it.isError }
+                    .map { ChatHistoryMessage(it.text, it.isUser) }
+
+                val chatUserId = currentUserId.takeIf { it > 0 }
+                val responseText = AiChatRepository.fetchAiResponse(
+                    history = history,
+                    userMessage = trimmed,
+                    userId = chatUserId,
+                    conversationId = targetConvId,
+                    conversationTitle = activeConversationTitle,
+                    userMsgId = userMsg.id,
+                    assistantMsgId = assistantMsgId,
+                    userTimestamp = userMsg.timestamp
+                )
+                val isErrorResponse = responseText.startsWith("⚠️") || responseText.startsWith("Could not establish")
+                val assistantMsg = ChatMessage(
+                    id = assistantMsgId,
                     text = responseText,
                     isUser = false,
                     isError = isErrorResponse
                 )
-            )
-            isTyping = false
 
-            listState.animateScrollToItem(messages.size)
+                if (activeConversationId == targetConvId) {
+                    messages.add(assistantMsg)
+                }
+
+                AiConversationStore.appendTurn(
+                    context = context,
+                    userId = currentUserId,
+                    conversationId = targetConvId,
+                    message = StoredAiMessage(
+                        id = assistantMsg.id,
+                        text = assistantMsg.text,
+                        isUser = false,
+                        isError = isErrorResponse,
+                        timestamp = assistantMsg.timestamp
+                    )
+                )
+                refreshLocalConversationsList()
+                isTyping = false
+
+                if (activeConversationId == targetConvId) {
+                    listState.animateScrollToItem((4 + messages.size - 1).coerceAtLeast(0))
+                }
+            } finally {
+                isTyping = false
+            }
         }
+    }
+
+    if (isDrawerOpen) {
+        BackHandler { isDrawerOpen = false }
     }
 
     Box(
@@ -174,7 +387,7 @@ fun ChatScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -182,7 +395,7 @@ fun ChatScreen(
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x2000E5FF), Color.Transparent),
+                    colors = listOf(palette.accent.copy(alpha = 0.14f), Color.Transparent),
                     center = Offset(size.width * 0.85f, size.height * 0.15f),
                     radius = size.width * 0.6f
                 ),
@@ -191,7 +404,11 @@ fun ChatScreen(
             )
         }
 
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+        ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -209,13 +426,16 @@ fun ChatScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color(0x261E293B),
-                                border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                                color = palette.surfaceBtn,
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(40.dp)
                                     .clickable { onBackClick() }
                             ) {
                                 Box(
@@ -223,20 +443,22 @@ fun ChatScreen(
                                     modifier = Modifier.padding(10.dp)
                                 ) {
                                     Canvas(modifier = Modifier.fillMaxSize()) {
-                                        drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                        drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                                     }
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(14.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
 
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "TruthLens AI",
-                                    color = Color.White,
-                                    fontSize = 22.sp,
+                                    color = palette.textPrimary,
+                                    fontSize = 20.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = (-0.5).sp
+                                    letterSpacing = (-0.5).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -247,41 +469,81 @@ fun ChatScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Online • ${currentModel.displayName}",
-                                        color = Color(0xFF94A3B8),
-                                        fontSize = 11.sp
+                                        text = if (activeConversationTitle != "New Chat") {
+                                            activeConversationTitle
+                                        } else {
+                                            "Online • ${currentModel.displayName}"
+                                        },
+                                        color = palette.textSecondary,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
 
-                        // Header Actions: New Chat & AI Config
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // New Chat Button
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        // Top-Right Corner Controls: AI Chat History Menu, New Chat, & AI Config
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // ChatGPT-style Conversation History / Menu Icon
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0x261E293B),
-                                border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                                shape = RoundedCornerShape(13.dp),
+                                color = palette.surfaceBtn,
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)),
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(40.dp)
+                                    .clickable {
+                                        refreshLocalConversationsList()
+                                        isDrawerOpen = true
+                                    }
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(10.dp)
+                                ) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val sw = 2.6.dp.toPx()
+                                        drawLine(palette.textPrimary, Offset(0f, h * 0.2f), Offset(w, h * 0.2f), strokeWidth = sw, cap = StrokeCap.Round)
+                                        drawLine(palette.textPrimary, Offset(0f, h * 0.5f), Offset(w * 0.78f, h * 0.5f), strokeWidth = sw, cap = StrokeCap.Round)
+                                        drawLine(palette.textPrimary, Offset(0f, h * 0.8f), Offset(w * 0.92f, h * 0.8f), strokeWidth = sw, cap = StrokeCap.Round)
+                                    }
+                                }
+                            }
+
+                            // Start New Chat Icon
+                            Surface(
+                                shape = RoundedCornerShape(13.dp),
+                                color = palette.surfaceBtn,
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .size(40.dp)
                                     .clickable { startNewChat() }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(text = "🧹", fontSize = 16.sp)
+                                    Text(
+                                        text = "✚",
+                                        color = palette.accent,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
 
                             // AI Config Settings Button
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0x261E293B),
-                                border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                                shape = RoundedCornerShape(13.dp),
+                                color = palette.surfaceBtn,
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(40.dp)
                                     .clickable { showConfigDialog = true }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(text = "⚙️", fontSize = 16.sp)
+                                    Text(text = "⚙️", fontSize = 15.sp)
                                 }
                             }
                         }
@@ -292,8 +554,8 @@ fun ChatScreen(
                 item {
                     Card(
                         shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -319,14 +581,14 @@ fun ChatScreen(
                             Column {
                                 Text(
                                     text = "TruthLens Verification Assistant",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Powered by live Google Gemini reasoning. Ask questions, fact-check stories, or investigate claims.",
-                                    color = Color(0xFF94A3B8),
+                                    text = "Powered by TruthLens Local Qwen 2.5 1.5B SLM & live evidence synthesis.",
+                                    color = palette.textSecondary,
                                     fontSize = 11.sp,
                                     lineHeight = 15.sp
                                 )
@@ -340,7 +602,7 @@ fun ChatScreen(
                     Column {
                         Text(
                             text = "SUGGESTED QUESTIONS",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -356,13 +618,13 @@ fun ChatScreen(
                             suggestedQuestions.forEach { question ->
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
-                                    color = Color(0xFF0F172A),
-                                    border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                                    color = palette.cardBg,
+                                    border = BorderStroke(1.dp, palette.cardBorder),
                                     modifier = Modifier.clickable(enabled = !isTyping) { sendMessage(question) }
                                 ) {
                                     Text(
                                         text = question,
-                                        color = Color.White,
+                                        color = palette.textPrimary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -374,6 +636,29 @@ fun ChatScreen(
                 }
 
                 // 4. Chat Messages List
+                if (isLoadingRemoteDetail) {
+                    item {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                color = palette.accent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Loading conversation...",
+                                color = palette.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
                 items(messages, key = { it.id }) { message ->
                     ChatMessageBubble(message = message)
                 }
@@ -404,22 +689,26 @@ fun ChatScreen(
 
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = Color(0xFF0F172A),
-                                border = BorderStroke(1.dp, Color(0x3300E5FF))
+                                color = palette.cardBg,
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f))
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
                                     CircularProgressIndicator(
-                                        color = TealBright,
+                                        color = palette.accentSecondary,
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = "TruthLens AI is analyzing...",
-                                        color = Color(0xFF94A3B8),
+                                        text = if (elapsedSeconds > 0) {
+                                            "TruthLens AI is generating answer (${elapsedSeconds}s)..."
+                                        } else {
+                                            "TruthLens AI is thinking..."
+                                        },
+                                        color = palette.textSecondary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -462,7 +751,8 @@ fun ChatScreen(
                                 fontSize = 13.sp
                             )
                         },
-                        singleLine = true,
+                        singleLine = false,
+                        maxLines = 4,
                         shape = RoundedCornerShape(20.dp),
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences,
@@ -476,12 +766,12 @@ fun ChatScreen(
                             }
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyanAccent,
-                            unfocusedBorderColor = Color(0x33FFFFFF),
-                            focusedContainerColor = Color(0xFF0F172A),
-                            unfocusedContainerColor = Color(0xFF0F172A),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedContainerColor = palette.cardBg,
+                            unfocusedContainerColor = palette.cardBg,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
                         ),
                         modifier = Modifier.weight(1f)
                     )
@@ -490,7 +780,7 @@ fun ChatScreen(
 
                     Surface(
                         shape = CircleShape,
-                        color = if (inputText.isNotBlank() && !isTyping) TealBright else Color(0xFF1E293B),
+                        color = if (inputText.isNotBlank() && !isTyping) palette.accentSecondary else palette.surfaceBtn,
                         modifier = Modifier
                             .size(48.dp)
                             .clickable(enabled = inputText.isNotBlank() && !isTyping) {
@@ -500,7 +790,7 @@ fun ChatScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = "➤",
-                                color = if (inputText.isNotBlank() && !isTyping) DarkNavyStart else Color(0xFF64748B),
+                                color = if (inputText.isNotBlank() && !isTyping) palette.onAccent else palette.textSecondary,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -508,7 +798,399 @@ fun ChatScreen(
                     }
                 }
             }
+
+            // Fixed 5-Item Bottom Navigation Bar (AI Assistant Active - Index 2)
+            TruthLensBottomNavBar(
+                selectedTabIndex = 2,
+                onTabSelected = onTabSelected
+            )
         }
+
+        // ChatGPT-style Conversations Side Drawer (inside AI Assistant only)
+        AnimatedVisibility(
+            visible = isDrawerOpen,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { isDrawerOpen = false }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = isDrawerOpen,
+            enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
+            modifier = Modifier.align(Alignment.CenterEnd)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                color = palette.bgColors.first(),
+                border = BorderStroke(1.dp, palette.cardBorder),
+                shadowElevation = 20.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.84f)
+                    .widthIn(max = 360.dp)
+                    .fillMaxHeight()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { /* Consume backdrop clicks inside drawer */ }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp, vertical = 42.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Drawer Header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "AI Conversations",
+                                color = palette.textPrimary,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "Saved privately in TruthLens AI",
+                                color = palette.textSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clickable { isDrawerOpen = false }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "✕",
+                                    color = palette.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    // Prominent "+ New Chat" Button
+                    Button(
+                        onClick = { startNewChat() },
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                    ) {
+                        Text(
+                            text = "✚  New Chat",
+                            color = palette.onAccent,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+
+                    if (savedConversations.size > 3) {
+                        OutlinedTextField(
+                            value = drawerSearchQuery,
+                            onValueChange = { drawerSearchQuery = it },
+                            placeholder = {
+                                Text(
+                                    text = "Search conversations...",
+                                    color = palette.textSecondary,
+                                    fontSize = 12.sp
+                                )
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = palette.accent,
+                                unfocusedBorderColor = palette.cardBorder,
+                                focusedContainerColor = palette.inputBg,
+                                unfocusedContainerColor = palette.inputBg,
+                                focusedTextColor = palette.textPrimary,
+                                unfocusedTextColor = palette.textPrimary
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    HorizontalDivider(color = palette.divider)
+
+                    val visibleConversations = savedConversations.filter { conv ->
+                        val q = drawerSearchQuery.trim()
+                        q.isEmpty() || conv.title.contains(q, ignoreCase = true) ||
+                            conv.lastPreview.contains(q, ignoreCase = true)
+                    }
+
+                    if (visibleConversations.isEmpty()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(text = "💬", fontSize = 28.sp)
+                                Text(
+                                    text = if (savedConversations.isEmpty()) "No saved conversations yet" else "No matching chats",
+                                    color = palette.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Start asking TruthLens AI and each chat will be saved automatically here.",
+                                    color = palette.textSecondary,
+                                    fontSize = 11.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(visibleConversations, key = { it.id }) { conv ->
+                                val isActive = conv.id == activeConversationId
+                                val msgCount = maxOf(conv.messages.size, conv.remoteMessageCount)
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isActive) palette.accent.copy(alpha = 0.14f) else palette.cardBg,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isActive) palette.accent else palette.cardBorder
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { openConversation(conv) }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = conv.title,
+                                                color = palette.textPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (conv.lastPreview.isNotBlank()) {
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = conv.lastPreview,
+                                                    color = palette.textSecondary,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                text = "${AiConversationStore.formatConversationDate(conv.updatedAt)} • $msgCount msgs",
+                                                color = if (isActive) palette.accent else palette.textSecondary,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.width(6.dp))
+
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = palette.surfaceBtn,
+                                                border = BorderStroke(1.dp, palette.cardBorder),
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clickable {
+                                                        renameDraftText = conv.title
+                                                        renamingConversation = conv
+                                                    }
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(text = "✏️", fontSize = 12.sp)
+                                                }
+                                            }
+
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = Color(0x1FF87171),
+                                                border = BorderStroke(1.dp, Color(0x4DF87171)),
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clickable { deletingConversation = conv }
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(text = "🗑️", fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "AI conversations are separate from Scan History.",
+                        color = palette.textSecondary,
+                        fontSize = 10.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+
+    // Rename Conversation Dialog
+    renamingConversation?.let { targetConv ->
+        AlertDialog(
+            onDismissRequest = { renamingConversation = null },
+            title = {
+                Text(
+                    text = "Rename Conversation",
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = renameDraftText,
+                    onValueChange = { if (it.length <= 120) renameDraftText = it },
+                    placeholder = { Text("Conversation title", color = palette.textSecondary) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.cardBorder,
+                        focusedContainerColor = palette.inputBg,
+                        unfocusedContainerColor = palette.inputBg,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = renameDraftText.trim()
+                        if (trimmed.isEmpty()) {
+                            Toast.makeText(context, "Title cannot be empty.", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val updated = AiConversationStore.renameConversation(context, currentUserId, targetConv.id, trimmed)
+                        if (updated != null && activeConversationId == updated.id) {
+                            activeConversationTitle = updated.title
+                        }
+                        refreshLocalConversationsList()
+                        renamingConversation = null
+                        if (!isPreview && currentUserId > 0) {
+                            coroutineScope.launch {
+                                AiChatRepository.renameConversation(currentUserId, targetConv.id, trimmed)
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                ) {
+                    Text("Save", color = palette.onAccent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                Button(
+                    onClick = { renamingConversation = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceBtn)
+                ) {
+                    Text("Cancel", color = palette.textPrimary)
+                }
+            },
+            containerColor = palette.cardBg,
+            shape = RoundedCornerShape(20.dp)
+        )
+    }
+
+    // Delete Conversation Confirmation Dialog
+    deletingConversation?.let { targetConv ->
+        AlertDialog(
+            onDismissRequest = { deletingConversation = null },
+            title = {
+                Text(
+                    text = "Delete Conversation?",
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "\"${targetConv.title}\" will be permanently deleted from your AI Assistant conversations. Your main Scan History will not be affected.",
+                    color = palette.textSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val removedId = targetConv.id
+                        AiConversationStore.deleteConversation(context, currentUserId, removedId)
+                        refreshLocalConversationsList()
+                        deletingConversation = null
+                        if (activeConversationId == removedId) {
+                            startNewChat()
+                        }
+                        if (!isPreview && currentUserId > 0) {
+                            coroutineScope.launch {
+                                AiChatRepository.deleteConversation(currentUserId, removedId)
+                            }
+                        }
+                        Toast.makeText(context, "Conversation deleted.", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = LowTrustRed)
+                ) {
+                    Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                Button(
+                    onClick = { deletingConversation = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceBtn)
+                ) {
+                    Text("Cancel", color = palette.textPrimary)
+                }
+            },
+            containerColor = palette.cardBg,
+            shape = RoundedCornerShape(20.dp)
+        )
     }
 
     // AI Config Dialog
@@ -527,7 +1209,12 @@ fun ChatScreen(
  * Lightweight, formatted Markdown text parser for structured AI responses.
  * Highlights headings, bullet points, and bold tokens cleanly in Compose.
  */
-fun formatMarkdownText(rawText: String): AnnotatedString {
+fun formatMarkdownText(
+    rawText: String,
+    boldColor: Color = Color.White,
+    accentColor: Color = CyanAccent,
+    secondaryAccent: Color = TealBright
+): AnnotatedString {
     return buildAnnotatedString {
         val lines = rawText.lines()
         lines.forEachIndexed { index, line ->
@@ -535,36 +1222,36 @@ fun formatMarkdownText(rawText: String): AnnotatedString {
             when {
                 trimmedLine.startsWith("### ") -> {
                     val headerText = trimmedLine.removePrefix("### ").trim()
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = CyanAccent, fontSize = 14.sp)) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accentColor, fontSize = 14.sp)) {
                         append(headerText)
                     }
                 }
                 trimmedLine.startsWith("## ") -> {
                     val headerText = trimmedLine.removePrefix("## ").trim()
-                    withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = CyanAccent, fontSize = 15.sp)) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = accentColor, fontSize = 15.sp)) {
                         append(headerText)
                     }
                 }
                 trimmedLine.startsWith("# ") -> {
                     val headerText = trimmedLine.removePrefix("# ").trim()
-                    withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 16.sp)) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = boldColor, fontSize = 16.sp)) {
                         append(headerText)
                     }
                 }
                 trimmedLine.startsWith("* ") || trimmedLine.startsWith("- ") -> {
                     val bulletBody = trimmedLine.substring(2)
-                    withStyle(SpanStyle(color = TealBright, fontWeight = FontWeight.Bold)) {
+                    withStyle(SpanStyle(color = secondaryAccent, fontWeight = FontWeight.Bold)) {
                         append("• ")
                     }
-                    appendFormattedSpans(bulletBody)
+                    appendFormattedSpans(bulletBody, boldColor = boldColor, accentColor = accentColor)
                 }
                 trimmedLine.startsWith("---") -> {
-                    withStyle(SpanStyle(color = Color(0x33FFFFFF))) {
+                    withStyle(SpanStyle(color = boldColor.copy(alpha = 0.25f))) {
                         append("────────────────────")
                     }
                 }
                 else -> {
-                    appendFormattedSpans(line)
+                    appendFormattedSpans(line, boldColor = boldColor, accentColor = accentColor)
                 }
             }
             if (index < lines.size - 1) {
@@ -574,18 +1261,22 @@ fun formatMarkdownText(rawText: String): AnnotatedString {
     }
 }
 
-private fun AnnotatedString.Builder.appendFormattedSpans(text: String) {
+private fun AnnotatedString.Builder.appendFormattedSpans(
+    text: String,
+    boldColor: Color = Color.White,
+    accentColor: Color = CyanAccent
+) {
     val boldTokens = text.split("**")
     boldTokens.forEachIndexed { i, token ->
         if (i % 2 == 1) {
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) {
                 append(token)
             }
         } else {
             val codeTokens = token.split("`")
             codeTokens.forEachIndexed { j, codeToken ->
                 if (j % 2 == 1) {
-                    withStyle(SpanStyle(color = CyanAccent, background = Color(0x3300E5FF))) {
+                    withStyle(SpanStyle(color = accentColor, background = accentColor.copy(alpha = 0.14f))) {
                         append(codeToken)
                     }
                 } else {
@@ -598,6 +1289,7 @@ private fun AnnotatedString.Builder.appendFormattedSpans(text: String) {
 
 @Composable
 fun ChatMessageBubble(message: ChatMessage) {
+    val palette = LocalAppPalette.current
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
@@ -639,9 +1331,9 @@ fun ChatMessageBubble(message: ChatMessage) {
             }
         } else {
             // AI Response Message Bubble (Left-Aligned with Avatar)
-            val bubbleBorderColor = if (message.isError) Color(0xFFEF4444) else Color(0x3300E5FF)
-            val avatarBgColor = if (message.isError) Color(0x33EF4444) else Color(0xFF0F172A)
-            val avatarBorderColor = if (message.isError) Color(0xFFEF4444) else CyanAccent
+            val bubbleBorderColor = if (message.isError) Color(0xFFEF4444) else palette.accent.copy(alpha = 0.35f)
+            val avatarBgColor = if (message.isError) Color(0x33EF4444) else palette.cardBg
+            val avatarBorderColor = if (message.isError) Color(0xFFEF4444) else palette.accent
 
             Row(
                 verticalAlignment = Alignment.Top,
@@ -662,7 +1354,7 @@ fun ChatMessageBubble(message: ChatMessage) {
 
                 Surface(
                     shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp),
-                    color = Color(0xFF0F172A),
+                    color = palette.cardBg,
                     border = BorderStroke(1.dp, bubbleBorderColor),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -670,8 +1362,13 @@ fun ChatMessageBubble(message: ChatMessage) {
                         modifier = Modifier.padding(14.dp)
                     ) {
                         Text(
-                            text = formatMarkdownText(message.text),
-                            color = if (message.isError) Color(0xFFFCA5A5) else Color(0xFFE2E8F0),
+                            text = formatMarkdownText(
+                                rawText = message.text,
+                                boldColor = palette.textPrimary,
+                                accentColor = palette.accent,
+                                secondaryAccent = palette.accentSecondary
+                            ),
+                            color = if (message.isError) LowTrustRed else palette.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Normal,
                             lineHeight = 19.sp
@@ -684,7 +1381,7 @@ fun ChatMessageBubble(message: ChatMessage) {
                         ) {
                             Text(
                                 text = message.timestamp,
-                                color = Color(0xFF64748B),
+                                color = palette.textSecondary,
                                 fontSize = 9.sp
                             )
                             if (message.isError) {
@@ -889,8 +1586,9 @@ fun AiConfigDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    val lanHost = NetworkConfig.getHostLabel(NetworkConfig.DEFAULT_LAN_BASE_URL)
                     val isUsb = serverUrlText.contains("127.0.0.1")
-                    val isLan = serverUrlText.contains("172.23.49.195")
+                    val isLan = serverUrlText.contains(lanHost)
 
                     Surface(
                         shape = RoundedCornerShape(8.dp),
@@ -923,7 +1621,7 @@ fun AiConfigDialog(
                             }
                     ) {
                         Text(
-                            text = "📶 Wi-Fi LAN\n(172.23.49.195)",
+                            text = "📶 Wi-Fi LAN\n($lanHost)",
                             color = if (isLan) CyanAccent else Color.White,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -974,6 +1672,14 @@ fun AiConfigDialog(
                 ) {
                     Button(
                         onClick = {
+                            if (serverUrlText.isNotBlank() && !com.example.myapplication.data.network.client.NetworkConfig.isValidBackendUrl(serverUrlText)) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Invalid server URL. Please enter a valid http:// or https:// address.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                                return@Button
+                            }
                             AiChatRepository.savePreferences(context, selectedModel, selectedFocus, serverUrlText)
                             onConfigUpdated(selectedModel, selectedFocus)
                             onDismiss()

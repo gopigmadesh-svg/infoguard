@@ -62,6 +62,8 @@ import com.example.myapplication.data.network.ProfilePictureUploader
 import com.example.myapplication.data.network.client.NetworkConfig
 import com.example.myapplication.data.network.repository.ProfileRepository
 import com.example.myapplication.data.network.repository.SessionManager
+import com.example.myapplication.ui.theme.AppTheme
+import com.example.myapplication.ui.theme.LocalAppPalette
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -83,6 +85,7 @@ fun resolveAvatarUrl(path: String?): String? {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
+    currentTheme: String = "Dark Cyan",
     onNavigateToPersonalInfo: () -> Unit = {},
     onNavigateToSavedArticles: () -> Unit = {},
     onNavigateToHistory: () -> Unit = {},
@@ -99,8 +102,16 @@ fun ProfileScreen(
     val sessionManager = remember { SessionManager(context) }
     val profileRepo = remember { ProfileRepository() }
 
+    val palette = LocalAppPalette.current
+    val isDark = palette.isDark
+    val bgColors = palette.bgColors
+    val cardBg = palette.cardBg
+    val cardBorder = palette.cardBorder
+    val textPrimary = palette.textPrimary
+    val textSecondary = palette.textSecondary
+
     val currentUserId = remember(sessionManager.currentUserId) {
-        if (sessionManager.currentUserId > 0) sessionManager.currentUserId else 1
+        sessionManager.currentUserId
     }
 
     var userName by remember(sessionManager.currentUserName) {
@@ -178,40 +189,45 @@ fun ProfileScreen(
             if (sourceUri != null) {
                 val validation = OcrProcessor.validateImageUri(context, sourceUri)
                 if (validation.isValid) {
-                    try {
-                        val destFile = File(context.filesDir, "truthlens_profile_avatar.jpg")
-                        context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                            destFile.outputStream().use { output ->
-                                input.copyTo(output)
+                    isUploadingImage = true
+                    Toast.makeText(context, "Uploading profile picture to server...", Toast.LENGTH_SHORT).show()
+                    coroutineScope.launch {
+                        try {
+                            val destFile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val target = File(context.filesDir, "truthlens_profile_avatar.jpg")
+                                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                                    target.outputStream().use { output ->
+                                        input.copyTo(output)
+                                    }
+                                }
+                                target
                             }
-                        }
-                        profileImageUri = Uri.fromFile(destFile)
-                        isUploadingImage = true
-                        Toast.makeText(context, "Uploading profile picture to server...", Toast.LENGTH_SHORT).show()
+                            profileImageUri = Uri.fromFile(destFile)
 
-                        ProfilePictureUploader.uploadProfilePicture(
-                            context,
-                            sourceUri,
-                            currentUserId,
-                            userEmail,
-                            object : ProfilePictureUploader.UploadCallback {
-                                override fun onProgress(progressPercent: Int) {}
-                                override fun onSuccess(serverUrl: String) {
-                                    val resolvedUrl = resolveAvatarUrl(serverUrl) ?: serverUrl
-                                    profileImageUri = Uri.parse(resolvedUrl)
-                                    sessionManager.updateProfile(null, null, resolvedUrl)
-                                    isUploadingImage = false
-                                    Toast.makeText(context, "Profile picture uploaded successfully!", Toast.LENGTH_SHORT).show()
+                            ProfilePictureUploader.uploadProfilePicture(
+                                context,
+                                sourceUri,
+                                currentUserId,
+                                userEmail,
+                                object : ProfilePictureUploader.UploadCallback {
+                                    override fun onProgress(progressPercent: Int) {}
+                                    override fun onSuccess(serverUrl: String) {
+                                        val resolvedUrl = resolveAvatarUrl(serverUrl) ?: serverUrl
+                                        profileImageUri = Uri.parse(resolvedUrl)
+                                        sessionManager.updateProfile(null, null, resolvedUrl)
+                                        isUploadingImage = false
+                                        Toast.makeText(context, "Profile picture uploaded successfully!", Toast.LENGTH_SHORT).show()
+                                    }
+                                    override fun onError(errorMessage: String) {
+                                        isUploadingImage = false
+                                        Toast.makeText(context, "Server upload error: $errorMessage", Toast.LENGTH_LONG).show()
+                                    }
                                 }
-                                override fun onError(errorMessage: String) {
-                                    isUploadingImage = false
-                                    Toast.makeText(context, "Server upload error: $errorMessage", Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        )
-                    } catch (e: Exception) {
-                        isUploadingImage = false
-                        Toast.makeText(context, "Could not process selected image: ${e.message}", Toast.LENGTH_SHORT).show()
+                            )
+                        } catch (e: Exception) {
+                            isUploadingImage = false
+                            Toast.makeText(context, "Could not process selected image: ${e.message}", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 } else {
                     Toast.makeText(context, validation.errorMessage, Toast.LENGTH_LONG).show()
@@ -225,15 +241,16 @@ fun ProfileScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = bgColors
                 )
             )
     ) {
         // Ambient background glow
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val glowColor = if (isDark) Color(0x207C3AED) else Color(0x147C3AED)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x207C3AED), Color.Transparent),
+                    colors = listOf(glowColor, Color.Transparent),
                     center = Offset(size.width * 0.5f, size.height * 0.15f),
                     radius = size.width * 0.65f
                 ),
@@ -261,7 +278,7 @@ fun ProfileScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0x331E293B),
+                            color = AppTheme.getSurfaceBtn(isDark),
                             border = BorderStroke(1.5.dp, TealGlow),
                             modifier = Modifier.size(42.dp)
                         ) {
@@ -378,7 +395,7 @@ fun ProfileScreen(
 
                         Text(
                             text = userName,
-                            color = Color.White,
+                            color = textPrimary,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.clickable { showEditProfileDialog = true }
@@ -388,7 +405,7 @@ fun ProfileScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = userEmail,
-                                color = Color(0xFF94A3B8),
+                                color = textSecondary,
                                 fontSize = 12.sp,
                                 modifier = Modifier.clickable { showEditProfileDialog = true }
                             )
@@ -440,8 +457,8 @@ fun ProfileScreen(
                         // Quick Edit Profile Button
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                             modifier = Modifier.clickable { showEditProfileDialog = true }
                         ) {
                             Row(
@@ -452,7 +469,7 @@ fun ProfileScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Edit Profile",
-                                    color = Color.White,
+                                    color = textPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -503,7 +520,7 @@ fun ProfileScreen(
                             )
                             Text(
                                 text = "INTERESTS (TAP TO SELECT)",
-                                color = Color.White,
+                                color = textPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.2.sp
@@ -521,10 +538,10 @@ fun ProfileScreen(
                                 val isSelected = selectedInterests.contains(interest)
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (isSelected) Color(0x3300E5FF) else Color(0xFF0F172A),
+                                    color = if (isSelected) palette.accent.copy(alpha = 0.16f) else cardBg,
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isSelected) TealBright else Color(0x33FFFFFF)
+                                        if (isSelected) palette.accentSecondary else cardBorder
                                     ),
                                     modifier = Modifier.clickable {
                                         val updated = selectedInterests.toMutableSet()
@@ -577,7 +594,7 @@ fun ProfileScreen(
                             )
                             Text(
                                 text = "ACCOUNT",
-                                color = Color.White,
+                                color = textPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.2.sp
@@ -586,27 +603,27 @@ fun ProfileScreen(
 
                         Card(
                             shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                            colors = CardDefaults.cardColors(containerColor = cardBg),
+                            border = BorderStroke(1.dp, cardBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                                 AccountOptionRow(iconEmoji = "👤", title = "Personal Information & Preferences", onClick = onNavigateToPersonalInfo)
-                                HorizontalDivider(color = Color(0x1AFFFFFF))
+                                HorizontalDivider(color = palette.divider)
                                 AccountOptionRow(iconEmoji = "🔖", title = "Saved Articles", onClick = onNavigateToSavedArticles)
-                                HorizontalDivider(color = Color(0x1AFFFFFF))
+                                HorizontalDivider(color = palette.divider)
                                 AccountOptionRow(iconEmoji = "⏱️", title = "Search History", onClick = onNavigateToHistory)
-                                HorizontalDivider(color = Color(0x1AFFFFFF))
+                                HorizontalDivider(color = palette.divider)
                                 AccountOptionRow(
                                     iconEmoji = "🌐",
                                     title = "Language Preferences ($selectedLanguage)",
                                     onClick = { showLanguageDialog = true }
                                 )
-                                HorizontalDivider(color = Color(0x1AFFFFFF))
+                                HorizontalDivider(color = palette.divider)
                                 AccountOptionRow(iconEmoji = "🔒", title = "Privacy & Security", onClick = onNavigateToPrivacySecurity)
-                                HorizontalDivider(color = Color(0x1AFFFFFF))
+                                HorizontalDivider(color = palette.divider)
                                 AccountOptionRow(iconEmoji = "⚙️", title = "Settings", onClick = onNavigateToSettings)
-                                HorizontalDivider(color = Color(0x1AFFFFFF))
+                                HorizontalDivider(color = palette.divider)
                                 AccountOptionRow(iconEmoji = "🎧", title = "Help & Support", onClick = onNavigateToHelpSupport)
                             }
                         }
@@ -644,52 +661,11 @@ fun ProfileScreen(
                 item { Spacer(modifier = Modifier.height(20.dp)) }
             }
 
-            // 7. Fixed Bottom Navigation Bar (Profile Tab Active)
-            Surface(
-                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-                color = Color(0xFF0F172A),
-                border = BorderStroke(1.dp, Color(0x3300E5FF)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp, horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceAround,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BottomNavItem(
-                        iconEmoji = "🏠",
-                        label = "Home",
-                        isSelected = false,
-                        onClick = { onTabSelected(0) }
-                    )
-                    BottomNavItem(
-                        iconEmoji = "🔍",
-                        label = "Scan",
-                        isSelected = false,
-                        onClick = { onTabSelected(1) }
-                    )
-                    BottomNavItem(
-                        iconEmoji = "💡",
-                        label = "Tips",
-                        isSelected = false,
-                        onClick = { onTabSelected(2) }
-                    )
-                    BottomNavItem(
-                        iconEmoji = "⏱️",
-                        label = "History",
-                        isSelected = false,
-                        onClick = { onTabSelected(3) }
-                    )
-                    BottomNavItem(
-                        iconEmoji = "👤",
-                        label = "Profile",
-                        isSelected = true,
-                        onClick = { onTabSelected(4) }
-                    )
-                }
-            }
+            // 7. Fixed Bottom Navigation Bar (Profile Tab Active - Index 4)
+            TruthLensBottomNavBar(
+                selectedTabIndex = 4,
+                onTabSelected = onTabSelected
+            )
         }
     }
 
@@ -729,8 +705,9 @@ fun ProfileScreen(
             currentLanguage = selectedLanguage,
             onLanguageSelected = { lang ->
                 selectedLanguage = lang
+                sessionManager.preferredLanguage = lang
                 showLanguageDialog = false
-                if (!isPreview) {
+                if (!isPreview && currentUserId > 0) {
                     coroutineScope.launch {
                         profileRepo.updateProfile(
                             userId = currentUserId,
@@ -751,14 +728,16 @@ fun EditProfileDialog(
     onDismiss: () -> Unit,
     onSave: (String, String) -> Unit
 ) {
+    val dialogContext = LocalContext.current
     var editName by remember { mutableStateOf(initialName) }
     var editBio by remember { mutableStateOf(initialBio) }
 
+    val palette = LocalAppPalette.current
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-            border = BorderStroke(1.dp, CyanAccent),
+            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+            border = BorderStroke(1.dp, palette.accent),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -768,14 +747,14 @@ fun EditProfileDialog(
             ) {
                 Text(
                     text = "✏️ Edit Profile",
-                    color = Color.White,
+                    color = palette.textPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
 
                 Text(
                     text = "Update your public display name and bio.",
-                    color = Color(0xFF94A3B8),
+                    color = palette.textSecondary,
                     fontSize = 12.sp
                 )
 
@@ -783,7 +762,7 @@ fun EditProfileDialog(
                 Column {
                     Text(
                         text = "FULL NAME",
-                        color = Color(0xFF94A3B8),
+                        color = palette.textSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
@@ -795,12 +774,12 @@ fun EditProfileDialog(
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyanAccent,
-                            unfocusedBorderColor = Color(0x33FFFFFF),
-                            focusedContainerColor = Color(0xFF1E293B),
-                            unfocusedContainerColor = Color(0xFF1E293B),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedContainerColor = palette.inputBg,
+                            unfocusedContainerColor = palette.inputBg,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -810,7 +789,7 @@ fun EditProfileDialog(
                 Column {
                     Text(
                         text = "BIO / ABOUT",
-                        color = Color(0xFF94A3B8),
+                        color = palette.textSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
@@ -823,12 +802,12 @@ fun EditProfileDialog(
                         maxLines = 4,
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyanAccent,
-                            unfocusedBorderColor = Color(0x33FFFFFF),
-                            focusedContainerColor = Color(0xFF1E293B),
-                            unfocusedContainerColor = Color(0xFF1E293B),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.cardBorder,
+                            focusedContainerColor = palette.inputBg,
+                            unfocusedContainerColor = palette.inputBg,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -843,19 +822,21 @@ fun EditProfileDialog(
                         onClick = {
                             if (editName.isNotBlank()) {
                                 onSave(editName.trim(), editBio.trim())
+                            } else {
+                                Toast.makeText(dialogContext, "Display name cannot be empty", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Save Changes", color = DarkNavyStart, fontWeight = FontWeight.Bold)
+                        Text("Save Changes", color = palette.onAccent, fontWeight = FontWeight.Bold)
                     }
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .weight(1f)
                             .clickable { onDismiss() }
@@ -864,7 +845,7 @@ fun EditProfileDialog(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.padding(vertical = 10.dp)
                         ) {
-                            Text("Cancel", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Cancel", color = palette.textPrimary, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -879,10 +860,11 @@ fun ProfileStatCard(
     label: String,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalAppPalette.current
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF0F172A),
-        border = BorderStroke(1.dp, Color(0x1A00E5FF)),
+        color = palette.cardBg,
+        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.25f)),
         modifier = modifier.height(68.dp)
     ) {
         Column(
@@ -892,14 +874,14 @@ fun ProfileStatCard(
         ) {
             Text(
                 text = number,
-                color = CyanAccent,
+                color = palette.accent,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
-                color = Color(0xFF94A3B8),
+                color = palette.textSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -913,6 +895,7 @@ fun AccountOptionRow(
     title: String,
     onClick: () -> Unit
 ) {
+    val palette = LocalAppPalette.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -926,12 +909,12 @@ fun AccountOptionRow(
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = title,
-                color = Color.White,
+                color = palette.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )
         }
-        Text(text = "›", color = Color(0xFF64748B), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(text = "›", color = palette.textSecondary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -941,13 +924,14 @@ fun LanguageSelectionDialog(
     onLanguageSelected: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val palette = LocalAppPalette.current
     val languages = listOf("English (US)", "English (UK)", "Español", "Français", "Deutsch", "Hindi", "Tamil")
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-            border = BorderStroke(1.dp, CyanAccent),
+            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+            border = BorderStroke(1.dp, palette.accent),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -956,7 +940,7 @@ fun LanguageSelectionDialog(
             ) {
                 Text(
                     text = "🌐 Select Language",
-                    color = Color.White,
+                    color = palette.textPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -965,8 +949,8 @@ fun LanguageSelectionDialog(
                     val isSelected = lang == currentLanguage
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) Color(0x3300E5FF) else Color(0x1A1E293B),
-                        border = BorderStroke(1.dp, if (isSelected) CyanAccent else Color(0x22FFFFFF)),
+                        color = if (isSelected) palette.accent.copy(alpha = 0.16f) else palette.surfaceBtn,
+                        border = BorderStroke(1.dp, if (isSelected) palette.accent else palette.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onLanguageSelected(lang) }
@@ -978,12 +962,12 @@ fun LanguageSelectionDialog(
                         ) {
                             Text(
                                 text = lang,
-                                color = if (isSelected) CyanAccent else Color.White,
+                                color = if (isSelected) palette.accent else palette.textPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             )
                             if (isSelected) {
-                                Text(text = "✓", color = TealBright, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(text = "✓", color = palette.accentSecondary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -992,11 +976,11 @@ fun LanguageSelectionDialog(
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0x261E293B)),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceBtn),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Close", color = Color.White)
+                    Text("Close", color = palette.textPrimary)
                 }
             }
         }

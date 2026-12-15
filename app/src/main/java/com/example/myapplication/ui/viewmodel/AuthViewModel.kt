@@ -42,7 +42,7 @@ class AuthViewModel(
     private val _currentUser = MutableStateFlow<UserDto?>(null)
     val currentUser: StateFlow<UserDto?> = _currentUser.asStateFlow()
 
-    // Holds the email during forgot password -> OTP -> reset password flow
+    // Holds pre-filled email during forgot/reset password flow
     val resetEmail = MutableStateFlow("")
 
     val isLoggedIn: Boolean
@@ -173,92 +173,7 @@ class AuthViewModel(
     }
 
     /**
-     * Request a password reset verification code
-     */
-    fun sendResetCode(
-        email: String,
-        onSuccess: (String) -> Unit = {},
-        onError: (String) -> Unit = {}
-    ) {
-        val trimmedEmail = email.trim()
-        if (trimmedEmail.isEmpty()) {
-            val err = "Please enter your email address."
-            _errorMessage.value = err
-            onError(err)
-            return
-        }
-
-        _isLoading.value = true
-        _errorMessage.value = null
-        _uiState.value = AuthUiState.Loading
-
-        viewModelScope.launch {
-            val result = repository.sendResetCode(trimmedEmail)
-            _isLoading.value = false
-
-            result.onSuccess { message ->
-                resetEmail.value = trimmedEmail
-                _successMessage.value = message
-                _uiState.value = AuthUiState.Success(message)
-                onSuccess(message)
-            }.onFailure { ex ->
-                val errorMsg = ex.message ?: "Could not send verification code. Check email address."
-                _errorMessage.value = errorMsg
-                _uiState.value = AuthUiState.Error(errorMsg)
-                onError(errorMsg)
-            }
-        }
-    }
-
-    /**
-     * Verify the 6-digit OTP code received by the user
-     */
-    fun verifyOtp(
-        email: String,
-        otp: String,
-        onSuccess: (String) -> Unit = {},
-        onError: (String) -> Unit = {}
-    ) {
-        val targetEmail = email.ifEmpty { resetEmail.value }.trim()
-        val trimmedOtp = otp.trim()
-
-        if (targetEmail.isEmpty()) {
-            val err = "Email address missing for verification."
-            _errorMessage.value = err
-            onError(err)
-            return
-        }
-
-        if (trimmedOtp.length != 6) {
-            val err = "Please enter the complete 6-digit verification code."
-            _errorMessage.value = err
-            onError(err)
-            return
-        }
-
-        _isLoading.value = true
-        _errorMessage.value = null
-        _uiState.value = AuthUiState.Loading
-
-        viewModelScope.launch {
-            val result = repository.verifyOtp(targetEmail, trimmedOtp)
-            _isLoading.value = false
-
-            result.onSuccess { msg ->
-                _successMessage.value = msg
-                _uiState.value = AuthUiState.Success(msg)
-                onSuccess(msg)
-            }.onFailure { ex ->
-                val errorMsg = ex.message ?: "Invalid OTP code. Please try again."
-                _errorMessage.value = errorMsg
-                _uiState.value = AuthUiState.Error(errorMsg)
-                onError(errorMsg)
-            }
-        }
-    }
-
-    /**
-     * Reset and update user password with confirmation
+     * Reset and update user password directly with backend session/device-recovery authorization
      */
     fun resetPassword(
         newPass: String,
@@ -267,17 +182,18 @@ class AuthViewModel(
         onSuccess: (String) -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
+        if (_isLoading.value) return
         val targetEmail = email.ifEmpty { resetEmail.value }.trim()
 
         if (targetEmail.isEmpty()) {
-            val err = "Session email missing. Please start password reset again."
+            val err = "Please enter your email address."
             _errorMessage.value = err
             onError(err)
             return
         }
 
-        if (newPass.length < 6) {
-            val err = "Password must be at least 6 characters long."
+        if (newPass.length < 8 || newPass.toByteArray(Charsets.UTF_8).size > 72) {
+            val err = "Password must be between 8 and 72 characters."
             _errorMessage.value = err
             onError(err)
             return
@@ -299,6 +215,7 @@ class AuthViewModel(
             _isLoading.value = false
 
             result.onSuccess { msg ->
+                resetEmail.value = ""
                 _successMessage.value = msg
                 _uiState.value = AuthUiState.Success(msg)
                 onSuccess(msg)

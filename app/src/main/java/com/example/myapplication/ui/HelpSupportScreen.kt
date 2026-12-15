@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 data class FaqItemData(
     val question: String,
@@ -60,6 +61,7 @@ fun HelpSupportScreen(
     onStartConversationClick: () -> Unit = {},
     onReportIssueClick: () -> Unit = {}
 ) {
+    val palette = LocalAppPalette.current
     var searchQuery by remember { mutableStateOf("") }
     var expandedFaqIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -92,7 +94,7 @@ fun HelpSupportScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -100,7 +102,7 @@ fun HelpSupportScreen(
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x2000E5FF), Color.Transparent),
+                    colors = listOf(palette.accent.copy(alpha = 0.14f), Color.Transparent),
                     center = Offset(size.width * 0.5f, size.height * 0.20f),
                     radius = size.width * 0.75f
                 ),
@@ -125,8 +127,8 @@ fun HelpSupportScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable { onBackClick() }
@@ -136,7 +138,7 @@ fun HelpSupportScreen(
                             modifier = Modifier.padding(10.dp)
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                             }
                         }
                     }
@@ -146,7 +148,7 @@ fun HelpSupportScreen(
                     Column {
                         Text(
                             text = "Help & Support",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.5).sp
@@ -154,7 +156,7 @@ fun HelpSupportScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "Find answers or contact the TruthLens team.",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -165,8 +167,8 @@ fun HelpSupportScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
-                    border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -180,7 +182,7 @@ fun HelpSupportScreen(
                             modifier = Modifier
                                 .size(50.dp)
                                 .clip(CircleShape)
-                                .background(Color(0x3300E5FF))
+                                .background(palette.accent.copy(alpha = 0.16f))
                         ) {
                             Text(text = "✨", fontSize = 22.sp)
                         }
@@ -190,14 +192,14 @@ fun HelpSupportScreen(
                         Column {
                             Text(
                                 text = "How can we help?",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = "Search guidance for checking queries, privacy, and your account.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp
                             )
@@ -215,25 +217,25 @@ fun HelpSupportScreen(
                     placeholder = {
                         Text(
                             text = "Search help articles...",
-                            color = Color(0xFF64748B),
+                            color = palette.textSecondary,
                             fontSize = 13.sp
                         )
                     },
                     leadingIcon = {
                         Box(modifier = Modifier.size(20.dp)) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawSearchIcon(color = CyanAccent, strokeWidth = 3f)
+                                drawSearchIcon(color = palette.accent, strokeWidth = 3f)
                             }
                         }
                     },
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CyanAccent,
-                        unfocusedBorderColor = Color(0x3300E5FF),
-                        focusedContainerColor = Color(0xFF0F172A),
-                        unfocusedContainerColor = Color(0xFF0F172A),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.cardBorder,
+                        focusedContainerColor = palette.cardBg,
+                        unfocusedContainerColor = palette.cardBg,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -245,13 +247,13 @@ fun HelpSupportScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "•• ",
-                            color = TealBright,
+                            color = palette.accentSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "POPULAR QUESTIONS",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -260,8 +262,8 @@ fun HelpSupportScreen(
 
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -285,7 +287,7 @@ fun HelpSupportScreen(
                                     ) {
                                         Text(
                                             text = faq.question,
-                                            color = Color.White,
+                                            color = palette.textPrimary,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.weight(1f)
@@ -293,7 +295,7 @@ fun HelpSupportScreen(
 
                                         Text(
                                             text = if (isExpanded) "▲" else "›",
-                                            color = CyanAccent,
+                                            color = palette.accent,
                                             fontSize = 16.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -308,7 +310,7 @@ fun HelpSupportScreen(
                                             Spacer(modifier = Modifier.height(8.dp))
                                             Text(
                                                 text = faq.answer,
-                                                color = Color(0xFF94A3B8),
+                                                color = palette.textSecondary,
                                                 fontSize = 12.sp,
                                                 lineHeight = 16.sp
                                             )
@@ -317,7 +319,7 @@ fun HelpSupportScreen(
 
                                     if (index < filteredFaqs.size - 1) {
                                         Spacer(modifier = Modifier.height(12.dp))
-                                        HorizontalDivider(color = Color(0x1AFFFFFF))
+                                        HorizontalDivider(color = palette.divider)
                                     }
                                 }
                             }
@@ -332,13 +334,13 @@ fun HelpSupportScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "•• ",
-                            color = TealBright,
+                            color = palette.accentSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "CONTACT SUPPORT",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -352,8 +354,8 @@ fun HelpSupportScreen(
                         // Card 1: Message us
                         Card(
                             shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { onStartConversationClick() }
@@ -365,13 +367,13 @@ fun HelpSupportScreen(
                                 Text(text = "💬", fontSize = 20.sp)
                                 Text(
                                     text = "Message us",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = "Typical response: < 15 mins",
-                                    color = Color(0xFF94A3B8),
+                                    color = palette.textSecondary,
                                     fontSize = 10.sp
                                 )
                             }
@@ -380,8 +382,8 @@ fun HelpSupportScreen(
                         // Card 2: Report an issue
                         Card(
                             shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { onReportIssueClick() }
@@ -393,13 +395,13 @@ fun HelpSupportScreen(
                                 Text(text = "🏷️", fontSize = 20.sp)
                                 Text(
                                     text = "Report an issue",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = "Submit bugs or feedback",
-                                    color = Color(0xFF94A3B8),
+                                    color = palette.textSecondary,
                                     fontSize = 10.sp
                                 )
                             }
@@ -413,7 +415,7 @@ fun HelpSupportScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onStartConversationClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -421,7 +423,7 @@ fun HelpSupportScreen(
                 ) {
                     Text(
                         text = "Start a Conversation",
-                        color = DarkNavyStart,
+                        color = palette.onAccent,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )

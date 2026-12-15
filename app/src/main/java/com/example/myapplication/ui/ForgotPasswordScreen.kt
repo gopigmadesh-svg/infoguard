@@ -1,5 +1,7 @@
 package com.example.myapplication.ui
 
+import android.util.Patterns
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -14,46 +16,44 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import android.util.Patterns
-import android.widget.Toast
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.platform.LocalContext
-import com.example.myapplication.data.network.repository.AuthRepository
-import com.example.myapplication.data.network.repository.SessionManager
-import com.example.myapplication.ui.viewmodel.AuthViewModel
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.data.network.repository.AuthRepository
+import com.example.myapplication.data.network.repository.SessionManager
+import com.example.myapplication.ui.theme.LocalAppPalette
+import com.example.myapplication.ui.viewmodel.AuthViewModel
 
 @Composable
 fun ForgotPasswordScreen(
     authViewModel: AuthViewModel? = null,
-    onSendCodeClick: (String) -> Unit = {},
+    onResetPasswordSuccess: () -> Unit = {},
     onBackToLoginClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -65,15 +65,19 @@ fun ForgotPasswordScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val serverError by viewModel.errorMessage.collectAsState()
 
-    var email by remember { mutableStateOf(viewModel.resetEmail.value.ifEmpty { "alex@example.com" }) }
+    val savedEmail by viewModel.resetEmail.collectAsState()
+    var email by remember(savedEmail) { mutableStateOf(savedEmail) }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
 
+    val palette = LocalAppPalette.current
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -174,10 +178,10 @@ fun ForgotPasswordScreen(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Title: Forgot your password?
+                    // Title: Forgot Password
                     Text(
-                        text = "Forgot your password?",
-                        color = Color.White,
+                        text = "Forgot Password",
+                        color = palette.textPrimary,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp,
@@ -188,21 +192,21 @@ fun ForgotPasswordScreen(
 
                     // Subtitle
                     Text(
-                        text = "Enter the email linked to your account. We'll send a secure verification code.",
-                        color = Color(0xFF94A3B8),
+                        text = "Enter your account email and choose a new password.",
+                        color = palette.textSecondary,
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
 
-                    Spacer(modifier = Modifier.height(28.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
 
-                    // Email Address Field
+                    // 1. Email ID Field
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "EMAIL ADDRESS",
-                            color = Color(0xFF94A3B8),
+                            text = "EMAIL ID",
+                            color = palette.textSecondary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -212,31 +216,156 @@ fun ForgotPasswordScreen(
 
                         OutlinedTextField(
                             value = email,
-                            onValueChange = { email = it },
+                            onValueChange = {
+                                email = it
+                                localError = null
+                                viewModel.clearError()
+                            },
+                            placeholder = {
+                                Text(
+                                    text = "name@example.com",
+                                    color = palette.textSecondary,
+                                    fontSize = 14.sp
+                                )
+                            },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             leadingIcon = {
                                 Box(modifier = Modifier.size(20.dp)) {
                                     Canvas(modifier = Modifier.fillMaxSize()) {
-                                        drawEmailIcon(color = CyanAccent, strokeWidth = 3f)
+                                        drawEmailIcon(color = palette.accentSecondary, strokeWidth = 3f)
                                     }
                                 }
                             },
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyanAccent,
-                                unfocusedBorderColor = Color(0x33FFFFFF),
-                                focusedContainerColor = Color(0xFF0F172A),
-                                unfocusedContainerColor = Color(0xFF0F172A),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                focusedBorderColor = palette.accentSecondary,
+                                unfocusedBorderColor = palette.cardBorder,
+                                focusedContainerColor = palette.inputBg,
+                                unfocusedContainerColor = palette.inputBg,
+                                focusedTextColor = palette.textPrimary,
+                                unfocusedTextColor = palette.textPrimary
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 2. New Password Field
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "NEW PASSWORD",
+                            color = palette.textSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        OutlinedTextField(
+                            value = newPassword,
+                            onValueChange = {
+                                newPassword = it
+                                localError = null
+                                viewModel.clearError()
+                            },
+                            placeholder = {
+                                Text(
+                                    text = "••••••••••••",
+                                    color = palette.textSecondary,
+                                    fontSize = 14.sp
+                                )
+                            },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            leadingIcon = {
+                                Box(modifier = Modifier.size(20.dp)) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        drawLockIcon(color = palette.accentSecondary, strokeWidth = 3f)
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = palette.accentSecondary,
+                                unfocusedBorderColor = palette.cardBorder,
+                                focusedContainerColor = palette.inputBg,
+                                unfocusedContainerColor = palette.inputBg,
+                                focusedTextColor = palette.textPrimary,
+                                unfocusedTextColor = palette.textPrimary
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 3. Confirm Password Field
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "CONFIRM PASSWORD",
+                            color = palette.textSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        OutlinedTextField(
+                            value = confirmPassword,
+                            onValueChange = {
+                                confirmPassword = it
+                                localError = null
+                                viewModel.clearError()
+                            },
+                            placeholder = {
+                                Text(
+                                    text = "••••••••••••",
+                                    color = palette.textSecondary,
+                                    fontSize = 14.sp
+                                )
+                            },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            leadingIcon = {
+                                Box(modifier = Modifier.size(20.dp)) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        drawLockIcon(color = palette.accentSecondary, strokeWidth = 3f)
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = palette.accentSecondary,
+                                unfocusedBorderColor = palette.cardBorder,
+                                focusedContainerColor = palette.inputBg,
+                                unfocusedContainerColor = palette.inputBg,
+                                focusedTextColor = palette.textPrimary,
+                                unfocusedTextColor = palette.textPrimary
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        val displayError = localError ?: serverError
+                        if (displayError != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = displayError,
+                                color = LowTrustRed,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
 
-            // 3. CTA Action Buttons & Security Note
+            // 3. CTA Action Buttons
             item {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -244,34 +373,56 @@ fun ForgotPasswordScreen(
                 ) {
                     Button(
                         onClick = {
-                            val trimmed = email.trim()
-                            if (trimmed.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) {
-                                localError = "Please enter a valid email address."
-                                Toast.makeText(context, localError, Toast.LENGTH_SHORT).show()
-                            } else {
-                                localError = null
-                                viewModel.sendResetCode(
-                                    email = trimmed,
-                                    onSuccess = { msg ->
-                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                        onSendCodeClick(trimmed)
-                                    },
-                                    onError = { err ->
-                                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                                    }
-                                )
+                            val trimmedEmail = email.trim()
+                            val trimmedNew = newPassword.trim()
+                            val trimmedConfirm = confirmPassword.trim()
+
+                            when {
+                                trimmedEmail.isEmpty() -> {
+                                    localError = "Please enter your email ID."
+                                    Toast.makeText(context, localError, Toast.LENGTH_SHORT).show()
+                                }
+                                !Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches() -> {
+                                    localError = "Please enter a valid email address."
+                                    Toast.makeText(context, localError, Toast.LENGTH_SHORT).show()
+                                }
+                                trimmedNew.length < 8 || trimmedNew.toByteArray(Charsets.UTF_8).size > 72 -> {
+                                    localError = "New password must be 8 to 72 characters long."
+                                    Toast.makeText(context, localError, Toast.LENGTH_SHORT).show()
+                                }
+                                trimmedNew != trimmedConfirm -> {
+                                    localError = "New password and confirmation password do not match."
+                                    Toast.makeText(context, localError, Toast.LENGTH_SHORT).show()
+                                }
+                                else -> {
+                                    localError = null
+                                    viewModel.clearError()
+                                    viewModel.resetPassword(
+                                        newPass = trimmedNew,
+                                        confirmPass = trimmedConfirm,
+                                        email = trimmedEmail,
+                                        onSuccess = { msg ->
+                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            onResetPasswordSuccess()
+                                        },
+                                        onError = { err ->
+                                            localError = err
+                                            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                }
                             }
                         },
                         enabled = !isLoading,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
                     ) {
                         Text(
-                            text = if (isLoading) "Sending Code..." else "Send Verification Code",
-                            color = DarkNavyStart,
+                            text = if (isLoading) "Resetting Password..." else "Reset Password",
+                            color = palette.onAccent,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -281,8 +432,8 @@ fun ForgotPasswordScreen(
 
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
@@ -295,37 +446,9 @@ fun ForgotPasswordScreen(
                         ) {
                             Text(
                                 text = "Back to Login",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Security Expiration Note Card
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(12.dp)
-                        ) {
-                            Box(modifier = Modifier.size(20.dp)) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawLockIcon(color = TealBright, strokeWidth = 3f)
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "For your security, verification codes expire after 15 minutes.",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 11.sp,
-                                lineHeight = 15.sp
                             )
                         }
                     }

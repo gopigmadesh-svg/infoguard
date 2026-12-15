@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.myapplication.data.network.model.AnalysisResultDto
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun ImageAnalysisScreen(
@@ -49,6 +50,7 @@ fun ImageAnalysisScreen(
     onViewReportClick: () -> Unit = {},
     onShareClick: () -> Unit = {}
 ) {
+    val palette = LocalAppPalette.current
     val isAnalyzed = analysisResult != null
     val scoreText = if (analysisResult?.isInsufficientEvidence == true || analysisResult?.trustScore == null) {
         "N/A"
@@ -75,7 +77,7 @@ fun ImageAnalysisScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -110,8 +112,8 @@ fun ImageAnalysisScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier
                                 .size(42.dp)
                                 .clickable { onBackClick() }
@@ -121,7 +123,7 @@ fun ImageAnalysisScreen(
                                 modifier = Modifier.padding(10.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                    drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                                 }
                             }
                         }
@@ -131,7 +133,7 @@ fun ImageAnalysisScreen(
                         Column {
                             Text(
                                 text = "Image Analysis",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp
@@ -139,7 +141,7 @@ fun ImageAnalysisScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Visual claim and manipulation indicators.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -148,8 +150,8 @@ fun ImageAnalysisScreen(
                     // Share Button
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable { onShareClick() }
@@ -168,8 +170,8 @@ fun ImageAnalysisScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
-                    border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.elevatedCardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(220.dp)
@@ -211,8 +213,8 @@ fun ImageAnalysisScreen(
                         } else {
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
-                                color = Color(0xFF0F172A),
-                                border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+                                color = palette.cardBg,
+                                border = BorderStroke(1.dp, palette.cardBorder),
                                 modifier = Modifier
                                     .fillMaxWidth(0.85f)
                                     .height(120.dp)
@@ -227,7 +229,7 @@ fun ImageAnalysisScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                         text = displayHeadline,
-                                        color = Color.White,
+                                        color = palette.textPrimary,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         textAlign = TextAlign.Center,
@@ -269,7 +271,7 @@ fun ImageAnalysisScreen(
                         )
                         Text(
                             text = "DETECTED SIGNALS",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -278,8 +280,8 @@ fun ImageAnalysisScreen(
 
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -321,8 +323,8 @@ fun ImageAnalysisScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                    border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -335,7 +337,7 @@ fun ImageAnalysisScreen(
                         Column {
                             Text(
                                 text = "Credibility Score",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -350,7 +352,7 @@ fun ImageAnalysisScreen(
                                 if (scoreText != "N/A") {
                                     Text(
                                         text = " /100",
-                                        color = Color(0xFF64748B),
+                                        color = palette.textSecondary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -360,15 +362,15 @@ fun ImageAnalysisScreen(
 
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier.clickable {
                                 if (isAnalyzed) onViewReportClick() else onStartFullAnalysisClick()
                             }
                         ) {
                             Text(
                                 text = if (isAnalyzed) "View Report ›" else "Analyze Now ›",
-                                color = CyanAccent,
+                                color = palette.accentSecondary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -385,7 +387,7 @@ fun ImageAnalysisScreen(
                     onClick = {
                         if (isAnalyzed) onViewReportClick() else onStartFullAnalysisClick()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -395,7 +397,7 @@ fun ImageAnalysisScreen(
                         Text(text = if (isAnalyzed) "📋 " else "🪄 ", fontSize = 16.sp)
                         Text(
                             text = if (isAnalyzed) "View Detailed Result" else "Start Full Analysis",
-                            color = DarkNavyStart,
+                            color = palette.onAccent,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -410,6 +412,7 @@ fun ImageAnalysisScreen(
 
 @Composable
 fun SignalRow(iconEmoji: String, text: String, iconBgColor: Color) {
+    val palette = LocalAppPalette.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
@@ -428,7 +431,7 @@ fun SignalRow(iconEmoji: String, text: String, iconBgColor: Color) {
 
         Text(
             text = text,
-            color = Color.White,
+            color = palette.textPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f)

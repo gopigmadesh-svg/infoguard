@@ -38,12 +38,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.data.network.client.NetworkConfig
 import com.example.myapplication.data.network.model.AnalysisResultDto
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 val CoralWarningRed = Color(0xFFF87171)
 
@@ -60,6 +63,8 @@ fun ResultScreen(
     onViewDetailsClick: () -> Unit = {},
     onShareClick: () -> Unit = {}
 ) {
+    val uriHandler = LocalUriHandler.current
+    val palette = LocalAppPalette.current
     var resultTypeState by remember { mutableIntStateOf(if (initialResultType == ResultType.MISLEADING) 0 else 1) }
 
     val effectiveScore = analysisResult?.trustScore ?: if (resultTypeState == 0) 24 else 74
@@ -73,7 +78,7 @@ fun ResultScreen(
     val isAiGenerated = !isInsufficient && (rawVerdict.contains("AI-Generated", ignoreCase = true) || rawVerdict.contains("Synthetic", ignoreCase = true))
 
     val isFalse = if (analysisResult != null) {
-        !isInsufficient && !isAiGenerated && (rawVerdict.contains("False", ignoreCase = true) || rawVerdict.contains("Fake", ignoreCase = true) || rawVerdict.contains("Manipulated", ignoreCase = true) || effectiveScore <= 35)
+        !isInsufficient && !isAiGenerated && (rawVerdict.contains("False", ignoreCase = true) || rawVerdict.contains("Fake", ignoreCase = true) || rawVerdict.contains("Manipulated", ignoreCase = true) || (rawVerdict.isBlank() && effectiveScore <= 35))
     } else {
         resultTypeState == 0
     }
@@ -87,7 +92,7 @@ fun ResultScreen(
     val isUnverified = isInsufficient || (!isFalse && !isMisleading && !isAiGenerated && (
         rawVerdict.contains("Unverified", ignoreCase = true) ||
         rawVerdict.contains("Further", ignoreCase = true) ||
-        effectiveScore in 36..69
+        (rawVerdict.isBlank() && effectiveScore in 36..69)
     ))
 
     val themeColor = when {
@@ -133,7 +138,7 @@ fun ResultScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -167,8 +172,8 @@ fun ResultScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable { onBackClick() }
@@ -178,14 +183,14 @@ fun ResultScreen(
                             modifier = Modifier.padding(10.dp)
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                             }
                         }
                     }
 
                     Text(
                         text = "Fact-Check Result",
-                        color = Color.White,
+                        color = palette.textPrimary,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp
@@ -194,7 +199,7 @@ fun ResultScreen(
                     // Verdict Indicator Tag
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
+                        color = palette.surfaceBtn,
                         border = BorderStroke(1.dp, themeColor.copy(alpha = 0.5f)),
                         modifier = Modifier.height(42.dp)
                     ) {
@@ -217,7 +222,7 @@ fun ResultScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                     border = BorderStroke(1.dp, themeColor.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -271,7 +276,7 @@ fun ResultScreen(
                         // Verdict Headline
                         Text(
                             text = headlineText,
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 26.sp,
                             fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center
@@ -290,13 +295,13 @@ fun ResultScreen(
                             Column {
                                 Text(
                                     text = if (isInsufficient) "N/A" else "$effectiveScore%",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 24.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
                                     text = if (isInsufficient) "Insufficient Evidence" else "Trust Score Assessment",
-                                    color = Color(0xFF94A3B8),
+                                    color = palette.textSecondary,
                                     fontSize = 11.sp
                                 )
                             }
@@ -334,8 +339,8 @@ fun ResultScreen(
                         // Quoted Analyzed Content Box
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFF0F172A),
-                            border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+                            color = palette.elevatedCardBg,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -343,14 +348,14 @@ fun ResultScreen(
                             ) {
                                 Text(
                                     text = "Text analyzed:",
-                                    color = Color(0xFF64748B),
+                                    color = palette.textSecondary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = "\"$analyzedText\"",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     lineHeight = 18.sp
@@ -366,7 +371,7 @@ fun ResultScreen(
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                         border = BorderStroke(1.dp, themeColor.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -384,14 +389,14 @@ fun ResultScreen(
                                 )
                                 Text(
                                     text = analysisResult?.riskLevel ?: "Evaluated",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
                             Text(
                                 text = analysisResult?.riskExplanation ?: "Evaluated against public news wires, registries, and fact-checking archives.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp
                             )
@@ -413,7 +418,7 @@ fun ResultScreen(
                             )
                             Text(
                                 text = "COMPOUND CLAIM DECOMPOSITION",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.2.sp
@@ -422,8 +427,8 @@ fun ResultScreen(
 
                         Card(
                             shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -459,7 +464,7 @@ fun ResultScreen(
                                         }
                                         Text(
                                             text = sc.statement,
-                                            color = Color.White,
+                                            color = palette.textPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             lineHeight = 16.sp
@@ -467,7 +472,7 @@ fun ResultScreen(
                                         if (!sc.details.isNullOrBlank()) {
                                             Text(
                                                 text = sc.details,
-                                                color = Color(0xFF94A3B8),
+                                                color = palette.textSecondary,
                                                 fontSize = 11.sp,
                                                 lineHeight = 15.sp
                                             )
@@ -492,7 +497,7 @@ fun ResultScreen(
                         )
                         Text(
                             text = if (isMisleading) "WHY IT WAS FLAGGED" else "CLAIM ASSESSMENT",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -501,8 +506,8 @@ fun ResultScreen(
 
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -527,7 +532,7 @@ fun ResultScreen(
                                         Spacer(modifier = Modifier.height(3.dp))
                                         Text(
                                             text = analysisResult!!.evidenceSupportingScore!!,
-                                            color = Color.White,
+                                            color = palette.textPrimary,
                                             fontSize = 11.sp,
                                             lineHeight = 15.sp
                                         )
@@ -540,21 +545,44 @@ fun ResultScreen(
                                     if (isMisleading) {
                                         FlagItemRow(iconEmoji = "🚨", text = reason)
                                     } else {
+                                        val isMlNote = reason.contains("ML Stylistic", ignoreCase = true) ||
+                                            reason.contains("ML Pattern", ignoreCase = true)
+                                        val (label, color) = when {
+                                            isMlNote -> "ML PATTERN" to CyanAccent
+                                            isAiGenerated -> "SYNTHETIC" to LowTrustRed
+                                            isFalse -> "CONTRADICTED" to LowTrustRed
+                                            isUnverified || isInsufficient -> "CONTEXT" to WarningYellow
+                                            else -> "ACCURATE" to HighTrustGreen
+                                        }
                                         AssessmentRow(
-                                            tagLabel = if (isUnverified) "CONTEXT" else "ACCURATE",
-                                            tagColor = if (isUnverified) WarningYellow else HighTrustGreen,
+                                            tagLabel = label,
+                                            tagColor = color,
                                             description = reason
                                         )
                                     }
                                 }
                             } else {
-                                if (isMisleading) {
-                                    FlagItemRow(iconEmoji = "🚨", text = "The claim uses exaggerated or unsupported assertions.")
-                                    FlagItemRow(iconEmoji = "📄", text = "No reliable supporting source was identified.")
-                                    FlagItemRow(iconEmoji = "⚠️", text = "Contradicts verified scientific or historical records.")
-                                } else {
-                                    AssessmentRow(tagLabel = "ACCURATE", tagColor = HighTrustGreen, description = "Statement aligns with verified published consensus.")
-                                    AssessmentRow(tagLabel = "CONTEXT", tagColor = BlueAccent, description = "Review primary source records for exact trial and observation details.")
+                                when {
+                                    isMisleading -> {
+                                        FlagItemRow(iconEmoji = "🚨", text = "The claim uses exaggerated or unsupported assertions.")
+                                        FlagItemRow(iconEmoji = "📄", text = "No reliable supporting source was identified.")
+                                        FlagItemRow(iconEmoji = "⚠️", text = "Contradicts verified scientific or historical records.")
+                                    }
+                                    isAiGenerated -> {
+                                        AssessmentRow(tagLabel = "SYNTHETIC", tagColor = LowTrustRed, description = "Visual indicators point to synthetic or AI-generated imagery.")
+                                        AssessmentRow(tagLabel = "CONTEXT", tagColor = WarningYellow, description = "Verify provenance before sharing.")
+                                    }
+                                    isFalse -> {
+                                        AssessmentRow(tagLabel = "CONTRADICTED", tagColor = LowTrustRed, description = "Statement contradicts verified authoritative records or fact-checks.")
+                                        AssessmentRow(tagLabel = "CONTEXT", tagColor = WarningYellow, description = "Review refuting evidence below.")
+                                    }
+                                    isUnverified || isInsufficient -> {
+                                        AssessmentRow(tagLabel = "CONTEXT", tagColor = WarningYellow, description = "Insufficient external evidence was retrieved to verify or refute this statement.")
+                                    }
+                                    else -> {
+                                        AssessmentRow(tagLabel = "ACCURATE", tagColor = HighTrustGreen, description = "Statement aligns with verified published consensus.")
+                                        AssessmentRow(tagLabel = "CONTEXT", tagColor = BlueAccent, description = "Review primary source records for exact trial and observation details.")
+                                    }
                                 }
                             }
                         }
@@ -575,7 +603,7 @@ fun ResultScreen(
                             )
                             Text(
                                 text = "SUPPORTING SOURCES",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.2.sp
@@ -584,8 +612,8 @@ fun ResultScreen(
 
                         Card(
                             shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -593,76 +621,236 @@ fun ResultScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 analysisResult!!.supportingSources.forEach { source ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    val targetUrl = source.url ?: source.domain
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = palette.elevatedCardBg,
+                                        border = BorderStroke(1.dp, palette.cardBorder),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                if (!targetUrl.isNullOrBlank()) {
+                                                    val formattedUrl = when {
+                                                        targetUrl.startsWith("http://", ignoreCase = true) || targetUrl.startsWith("https://", ignoreCase = true) -> targetUrl
+                                                        targetUrl.startsWith("uploads/", ignoreCase = true) -> NetworkConfig.currentBaseUrl + targetUrl
+                                                        else -> "https://$targetUrl"
+                                                    }
+                                                    try { uriHandler.openUri(formattedUrl) } catch (_: Exception) {}
+                                                }
+                                            }
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = themeColor.copy(alpha = 0.15f),
-                                                border = BorderStroke(1.dp, themeColor.copy(alpha = 0.4f)),
-                                                modifier = Modifier.size(36.dp)
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = themeColor.copy(alpha = 0.15f),
+                                                        border = BorderStroke(1.dp, themeColor.copy(alpha = 0.4f)),
+                                                        modifier = Modifier.size(36.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text(
+                                                                text = source.name.take(3).uppercase(),
+                                                                color = themeColor,
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.ExtraBold
+                                                            )
+                                                        }
+                                                    }
+
+                                                    Spacer(modifier = Modifier.width(10.dp))
+
+                                                    Column {
+                                                        Text(
+                                                            text = source.name,
+                                                            color = palette.textPrimary,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                        Text(
+                                                            text = source.domain ?: "Verified Source",
+                                                            color = palette.textSecondary,
+                                                            fontSize = 10.sp
+                                                        )
+                                                    }
+                                                }
+
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = themeColor.copy(alpha = 0.15f),
+                                                    border = BorderStroke(1.dp, themeColor.copy(alpha = 0.4f))
+                                                ) {
                                                     Text(
-                                                        text = source.name.take(3).uppercase(),
+                                                        text = "${source.matchPercentage}% Match",
                                                         color = themeColor,
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.ExtraBold
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                                     )
                                                 }
                                             }
 
-                                            Spacer(modifier = Modifier.width(10.dp))
-
-                                            Column {
+                                            if (!source.details.isNullOrBlank()) {
+                                                Spacer(modifier = Modifier.height(6.dp))
                                                 Text(
-                                                    text = source.name,
-                                                    color = Color.White,
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.Bold
+                                                    text = source.details,
+                                                    color = palette.textSecondary,
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 16.sp
                                                 )
+                                            }
+
+                                            if (!targetUrl.isNullOrBlank()) {
+                                                Spacer(modifier = Modifier.height(4.dp))
                                                 Text(
-                                                    text = source.domain ?: "Verified Source",
-                                                    color = Color(0xFF64748B),
-                                                    fontSize = 10.sp
+                                                    text = "🔗 " + (source.domain ?: targetUrl),
+                                                    color = palette.accent,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             }
                                         }
-
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = themeColor.copy(alpha = 0.15f),
-                                            border = BorderStroke(1.dp, themeColor.copy(alpha = 0.4f))
-                                        ) {
-                                            Text(
-                                                text = "${source.matchPercentage}% Match",
-                                                color = themeColor,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                        }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
-                                    if (!source.details.isNullOrBlank()) {
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = Color(0x1F1E293B),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                text = source.details,
-                                                color = Color(0xFF94A3B8),
-                                                fontSize = 11.sp,
-                                                lineHeight = 16.sp,
-                                                modifier = Modifier.padding(10.dp)
-                                            )
+            // 4b. Contradicting Sources Section
+            if (!analysisResult?.contradictingSources.isNullOrEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "•• ",
+                                color = CoralWarningRed,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "CONTRADICTING SOURCES",
+                                color = palette.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp
+                            )
+                        }
+
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                            border = BorderStroke(1.dp, CoralWarningRed.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                analysisResult!!.contradictingSources.forEach { source ->
+                                    val targetUrl = source.url ?: source.domain
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = palette.elevatedCardBg,
+                                        border = BorderStroke(1.dp, CoralWarningRed.copy(alpha = 0.25f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                if (!targetUrl.isNullOrBlank()) {
+                                                    val formattedUrl = when {
+                                                        targetUrl.startsWith("http://", ignoreCase = true) || targetUrl.startsWith("https://", ignoreCase = true) -> targetUrl
+                                                        targetUrl.startsWith("uploads/", ignoreCase = true) -> NetworkConfig.currentBaseUrl + targetUrl
+                                                        else -> "https://$targetUrl"
+                                                    }
+                                                    try { uriHandler.openUri(formattedUrl) } catch (_: Exception) {}
+                                                }
+                                            }
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = CoralWarningRed.copy(alpha = 0.15f),
+                                                        border = BorderStroke(1.dp, CoralWarningRed.copy(alpha = 0.4f)),
+                                                        modifier = Modifier.size(36.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text(
+                                                                text = source.name.take(3).uppercase(),
+                                                                color = CoralWarningRed,
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.ExtraBold
+                                                            )
+                                                        }
+                                                    }
+
+                                                    Spacer(modifier = Modifier.width(10.dp))
+
+                                                    Column {
+                                                        Text(
+                                                            text = source.name,
+                                                            color = palette.textPrimary,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                        Text(
+                                                            text = source.domain ?: "Fact-Check Source",
+                                                            color = palette.textSecondary,
+                                                            fontSize = 10.sp
+                                                        )
+                                                    }
+                                                }
+
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = CoralWarningRed.copy(alpha = 0.15f),
+                                                    border = BorderStroke(1.dp, CoralWarningRed.copy(alpha = 0.4f))
+                                                ) {
+                                                    Text(
+                                                        text = "${source.matchPercentage}% Match",
+                                                        color = CoralWarningRed,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            if (!source.details.isNullOrBlank()) {
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Text(
+                                                    text = source.details,
+                                                    color = palette.textSecondary,
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+
+                                            if (!targetUrl.isNullOrBlank()) {
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = "🔗 " + (source.domain ?: targetUrl),
+                                                    color = palette.accent,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -684,7 +872,7 @@ fun ResultScreen(
                         )
                         Text(
                             text = "ANALYSIS SUMMARY",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -693,8 +881,8 @@ fun ResultScreen(
 
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -703,7 +891,7 @@ fun ResultScreen(
                                     "Automated analysis identified patterns commonly associated with misleading claims. You should check the referenced trusted media sources."
                                 else
                                     "The claim aligns with factual reporting standards and lacks typical misinformation patterns.",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 12.sp,
                             lineHeight = 18.sp,
                             modifier = Modifier.padding(16.dp)
@@ -720,7 +908,7 @@ fun ResultScreen(
                 ) {
                     Button(
                         onClick = onViewDetailsClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -728,7 +916,7 @@ fun ResultScreen(
                     ) {
                         Text(
                             text = "View Details",
-                            color = DarkNavyStart,
+                            color = palette.onAccent,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -736,8 +924,8 @@ fun ResultScreen(
 
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp)
@@ -751,7 +939,7 @@ fun ResultScreen(
                             Text(text = "📲 ", fontSize = 14.sp)
                             Text(
                                 text = "Share Result",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -764,7 +952,7 @@ fun ResultScreen(
             item {
                 Text(
                     text = "A trusted source for your daily news report.",
-                    color = Color(0xFF64748B),
+                    color = palette.textSecondary,
                     fontSize = 10.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
@@ -776,6 +964,7 @@ fun ResultScreen(
 
 @Composable
 fun AssessmentRow(tagLabel: String, tagColor: Color, description: String) {
+    val palette = LocalAppPalette.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
@@ -799,7 +988,7 @@ fun AssessmentRow(tagLabel: String, tagColor: Color, description: String) {
 
         Text(
             text = description,
-            color = Color.White,
+            color = palette.textPrimary,
             fontSize = 12.sp,
             lineHeight = 16.sp,
             fontWeight = FontWeight.Medium
@@ -809,6 +998,7 @@ fun AssessmentRow(tagLabel: String, tagColor: Color, description: String) {
 
 @Composable
 fun FlagItemRow(iconEmoji: String, text: String) {
+    val palette = LocalAppPalette.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
@@ -827,7 +1017,7 @@ fun FlagItemRow(iconEmoji: String, text: String) {
 
         Text(
             text = text,
-            color = Color.White,
+            color = palette.textPrimary,
             fontSize = 12.sp,
             lineHeight = 16.sp,
             fontWeight = FontWeight.Medium

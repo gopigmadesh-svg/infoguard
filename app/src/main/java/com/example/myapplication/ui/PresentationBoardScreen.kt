@@ -32,18 +32,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun PresentationBoardScreen(
     onBackClick: () -> Unit = {},
     onAskAiClick: () -> Unit = {}
 ) {
+    val palette = LocalAppPalette.current
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -78,8 +80,8 @@ fun PresentationBoardScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0x331E293B),
-                            border = BorderStroke(1.5.dp, TealGlow),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.5.dp, palette.accent),
                             modifier = Modifier
                                 .size(38.dp)
                                 .clickable { onBackClick() }
@@ -89,8 +91,8 @@ fun PresentationBoardScreen(
                                 modifier = Modifier.padding(6.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawShieldPath(color = TealBright, isStroke = true, strokeWidth = 3f)
-                                    drawCheckmarkPath(color = Color.White, strokeWidth = 3f)
+                                    drawShieldPath(color = palette.accent, isStroke = true, strokeWidth = 3f)
+                                    drawCheckmarkPath(color = palette.textPrimary, strokeWidth = 3f)
                                 }
                             }
                         }
@@ -100,7 +102,7 @@ fun PresentationBoardScreen(
                         Column {
                             Text(
                                 text = "TruthLens",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.5.sp
@@ -136,8 +138,8 @@ fun PresentationBoardScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
-                    border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.elevatedCardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -176,7 +178,7 @@ fun PresentationBoardScreen(
 
                             Text(
                                 text = "TruthLens — AI-Powered Misinformation Checker",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 lineHeight = 24.sp
@@ -186,7 +188,7 @@ fun PresentationBoardScreen(
 
                             Text(
                                 text = "Think. Verify. Share.",
-                                color = CyanAccent,
+                                color = palette.accentSecondary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -195,7 +197,7 @@ fun PresentationBoardScreen(
 
                             Text(
                                 text = "TruthLens is an AI-powered misinformation checker designed to help users analyze news, verify claims, and identify potentially misleading information before sharing.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp
                             )
@@ -243,7 +245,7 @@ fun PresentationBoardScreen(
                         )
                         Text(
                             text = "CORE FEATURES",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -252,8 +254,8 @@ fun PresentationBoardScreen(
 
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -302,7 +304,7 @@ fun PresentationBoardScreen(
                         )
                         Text(
                             text = "INFORMED DECISION MAKING",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -311,8 +313,8 @@ fun PresentationBoardScreen(
 
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -321,7 +323,7 @@ fun PresentationBoardScreen(
                         ) {
                             Text(
                                 text = "TruthLens empowers users to make informed digital decisions by providing transparent evidence analysis, source credibility metrics, and context before re-posting content.",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
                                 fontWeight = FontWeight.Medium
@@ -335,8 +337,8 @@ fun PresentationBoardScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                    border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -345,7 +347,7 @@ fun PresentationBoardScreen(
                     ) {
                         Box(modifier = Modifier.size(22.dp)) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawLockIcon(color = TealBright, strokeWidth = 3f)
+                                drawLockIcon(color = palette.accent, strokeWidth = 3f)
                             }
                         }
                         Spacer(modifier = Modifier.width(12.dp))
@@ -359,7 +361,7 @@ fun PresentationBoardScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "AI-generated results may not always be 100% accurate. Users should always verify important claims using reliable primary sources.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp
                             )
@@ -377,14 +379,14 @@ fun PresentationBoardScreen(
                 ) {
                     Text(
                         text = "TruthLens Mobile App v1.0.0",
-                        color = Color(0xFF64748B),
+                        color = palette.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
 
                     Text(
                         text = "Think. Verify. Share.",
-                        color = TealBright,
+                        color = palette.accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -402,6 +404,7 @@ fun AboutFeatureRow(
     title: String,
     description: String
 ) {
+    val palette = LocalAppPalette.current
     Row(
         verticalAlignment = Alignment.Top,
         modifier = Modifier.fillMaxWidth()
@@ -421,14 +424,14 @@ fun AboutFeatureRow(
         Column {
             Text(
                 text = title,
-                color = Color.White,
+                color = palette.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = description,
-                color = Color(0xFF94A3B8),
+                color = palette.textSecondary,
                 fontSize = 11.sp,
                 lineHeight = 15.sp
             )

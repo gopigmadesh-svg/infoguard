@@ -33,17 +33,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun EmptyStateScreen(
     onStartCheckingClick: () -> Unit = {}
 ) {
+    val palette = LocalAppPalette.current
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -206,7 +208,7 @@ fun EmptyStateScreen(
                 // Title: No Checks Yet
                 Text(
                     text = "No Checks Yet",
-                    color = Color.White,
+                    color = palette.textPrimary,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.5).sp
@@ -217,7 +219,7 @@ fun EmptyStateScreen(
                 // Subtitle
                 Text(
                     text = "Start by scanning a headline, pasting text, uploading an image, or entering a URL to explore item credibility.",
-                    color = Color(0xFF94A3B8),
+                    color = palette.textSecondary,
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     textAlign = TextAlign.Center,
@@ -232,7 +234,7 @@ fun EmptyStateScreen(
             ) {
                 Button(
                     onClick = onStartCheckingClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -240,7 +242,7 @@ fun EmptyStateScreen(
                 ) {
                     Text(
                         text = "Start Checking",
-                        color = DarkNavyStart,
+                        color = palette.onAccent,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -250,7 +252,7 @@ fun EmptyStateScreen(
 
                 Text(
                     text = "Your checks will appear here",
-                    color = Color(0xFF64748B),
+                    color = palette.textSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )

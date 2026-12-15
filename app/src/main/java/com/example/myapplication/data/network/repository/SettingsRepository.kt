@@ -12,18 +12,9 @@ import kotlinx.coroutines.withContext
  */
 class SettingsRepository {
 
-    private val apiService = RetrofitClient.apiService
-
     suspend fun getSettings(userId: Int): Result<UserSettingsDto> = withContext(Dispatchers.IO) {
         try {
-            val response = try {
-                apiService.getSettings(userId)
-            } catch (e: Exception) {
-                DirectApiClient.getJson<UserSettingsDto>(
-                    "settings/get_settings.php",
-                    mapOf("user_id" to userId.toString())
-                )
-            }
+            val response = RetrofitClient.executeApiCall { it.getSettings(userId) }
 
             if (response.success && response.data != null) {
                 Result.success(response.data)
@@ -50,11 +41,7 @@ class SettingsRepository {
                 language = language,
                 interests = interests
             )
-            val response = try {
-                apiService.updateSettings(request)
-            } catch (e: Exception) {
-                DirectApiClient.postJson<UserSettingsDto>("settings/update_settings.php", request)
-            }
+            val response = RetrofitClient.executeApiCall { it.updateSettings(request) }
 
             if (response.success && response.data != null) {
                 Result.success(response.data)

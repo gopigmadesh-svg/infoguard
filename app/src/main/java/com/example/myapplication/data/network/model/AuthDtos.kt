@@ -21,28 +21,15 @@ data class LoginRequest(
     val password: String
 )
 
-data class ForgotPasswordRequest(
-    @SerializedName("email")
-    val email: String,
-
-    @SerializedName("new_password")
-    val newPassword: String? = null,
-
-    @SerializedName("confirm_password")
-    val confirmPassword: String? = null
-)
-
-data class VerifyOtpRequest(
-    @SerializedName("email")
-    val email: String,
-
-    @SerializedName("otp")
-    val otp: String
-)
-
 data class ResetPasswordRequest(
     @SerializedName("email")
     val email: String,
+
+    @SerializedName("recovery_token")
+    val recoveryToken: String? = null,
+
+    @SerializedName("reset_token")
+    val resetToken: String? = null,
 
     @SerializedName("new_password")
     val newPassword: String,
@@ -75,6 +62,9 @@ data class UserDto(
 
     @SerializedName("token")
     val token: String? = null,
+
+    @SerializedName("recovery_token")
+    val recoveryToken: String? = null,
 
     @SerializedName("checks_count")
     val checksCount: Int? = null,

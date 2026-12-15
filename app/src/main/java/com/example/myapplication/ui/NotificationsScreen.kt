@@ -1,5 +1,10 @@
 package com.example.myapplication.ui
 
+import android.Manifest
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -24,8 +29,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,14 +42,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.data.network.repository.SessionManager
+import com.example.myapplication.notifications.AppNotificationRecord
+import com.example.myapplication.notifications.TruthLensNotificationHelper
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 data class NotificationItem(
+    val id: String = "",
     val title: String,
     val subtitle: String,
     val timeAgo: String,
@@ -50,49 +65,81 @@ data class NotificationItem(
     val isUnread: Boolean
 )
 
+private fun AppNotificationRecord.toUiItem(): NotificationItem {
+    val (emoji, bg) = when (category) {
+        "security" -> "🔐" to Color(0x26EF4444)
+        "reminder" -> "⏱️" to Color(0x26F59E0B)
+        "summary" -> "📊" to Color(0x2600E5FF)
+        else -> "✓" to Color(0x2610B981)
+    }
+    return NotificationItem(
+        id = id,
+        title = title,
+        subtitle = subtitle,
+        timeAgo = TruthLensNotificationHelper.formatRelativeTime(timestampMillis),
+        iconEmoji = emoji,
+        iconBgColor = bg,
+        isUnread = isUnread
+    )
+}
+
 @Composable
 fun NotificationsScreen(
     onBackClick: () -> Unit = {},
     onNotificationClick: (NotificationItem) -> Unit = {}
 ) {
-    var selectedFilterTab by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val isPreview = LocalInspectionMode.current
+    val sessionManager = remember { SessionManager(context) }
+    val palette = LocalAppPalette.current
 
-    val notifications = remember {
-        listOf(
-            NotificationItem(
-                title = "Fact-Check Complete",
-                subtitle = "Your submitted claim has been analyzed.",
-                timeAgo = "5 min ago",
-                iconEmoji = "✓",
-                iconBgColor = Color(0x2610B981),
-                isUnread = true
-            ),
-            NotificationItem(
-                title = "Saved Article Updated",
-                subtitle = "The saved fact-check review is available.",
-                timeAgo = "1 hour ago",
-                iconEmoji = "🔖",
-                iconBgColor = Color(0x267C3AED),
-                isUnread = true
-            ),
-            NotificationItem(
-                title = "Source Verification",
-                subtitle = "Remember to verify original sources before sharing.",
-                timeAgo = "Yesterday",
-                iconEmoji = "⚠️",
-                iconBgColor = Color(0x26F59E0B),
-                isUnread = false
-            ),
-            NotificationItem(
-                title = "TruthLens Weekly Summary",
-                subtitle = "Your weekly fact-checking summary is ready.",
-                timeAgo = "2 days ago",
-                iconEmoji = "📊",
-                iconBgColor = Color(0x2600E5FF),
-                isUnread = false
-            )
+    var selectedFilterTab by remember { mutableIntStateOf(0) }
+    var notificationsEnabled by remember { mutableStateOf(sessionManager.pushNotificationsEnabled) }
+    var hasSystemPerm by remember {
+        mutableStateOf(
+            if (isPreview) true else TruthLensNotificationHelper.canPostSystemNotifications(context)
         )
     }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasSystemPerm = granted && TruthLensNotificationHelper.canPostSystemNotifications(context)
+        if (granted) {
+            notificationsEnabled = true
+            sessionManager.pushNotificationsEnabled = true
+            TruthLensNotificationHelper.syncReminderSchedules(context, sessionManager)
+            Toast.makeText(context, "Notifications enabled", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val notifications = remember { mutableStateListOf<NotificationItem>() }
+
+    fun reloadFeed() {
+        val loaded = if (isPreview) {
+            listOf(
+                NotificationItem(
+                    id = "p1",
+                    title = "Fact-Check Complete",
+                    subtitle = "Your submitted claim has been analyzed.",
+                    timeAgo = "5 min ago",
+                    iconEmoji = "✓",
+                    iconBgColor = Color(0x2610B981),
+                    isUnread = true
+                )
+            )
+        } else {
+            TruthLensNotificationHelper.loadNotificationFeed(sessionManager).map { it.toUiItem() }
+        }
+        notifications.clear()
+        notifications.addAll(loaded)
+    }
+
+    LaunchedEffect(Unit) {
+        reloadFeed()
+    }
+
+    val unreadCount = notifications.count { it.isUnread }
 
     val filteredList = if (selectedFilterTab == 1) {
         notifications.filter { it.isUnread }
@@ -105,7 +152,7 @@ fun NotificationsScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -113,7 +160,7 @@ fun NotificationsScreen(
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x2000E5FF), Color.Transparent),
+                    colors = listOf(palette.accent.copy(alpha = 0.14f), Color.Transparent),
                     center = Offset(size.width * 0.15f, size.height * 0.15f),
                     radius = size.width * 0.6f
                 ),
@@ -140,8 +187,8 @@ fun NotificationsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .size(42.dp)
                                 .clickable { onBackClick() }
@@ -151,7 +198,7 @@ fun NotificationsScreen(
                                 modifier = Modifier.padding(10.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                    drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                                 }
                             }
                         }
@@ -161,15 +208,15 @@ fun NotificationsScreen(
                         Column {
                             Text(
                                 text = "Notifications",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "2 new updates",
-                                color = Color(0xFF94A3B8),
+                                text = if (unreadCount > 0) "$unreadCount new update${if (unreadCount == 1) "" else "s"}" else "All caught up",
+                                color = palette.textSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -178,15 +225,84 @@ fun NotificationsScreen(
                     // Mark All Read Button
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
-                        modifier = Modifier.size(42.dp)
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clickable {
+                                if (!isPreview) {
+                                    TruthLensNotificationHelper.markAllNotificationsRead(sessionManager)
+                                    reloadFeed()
+                                }
+                                Toast.makeText(context, "All notifications marked read", Toast.LENGTH_SHORT).show()
+                            }
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.padding(10.dp)
                         ) {
                             Text(text = "🧹", fontSize = 16.sp)
+                        }
+                    }
+                }
+            }
+
+            if (!notificationsEnabled || !hasSystemPerm) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, WarningYellow.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (!notificationsEnabled) "Notifications Paused" else "Android Permission Required",
+                                    color = palette.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (!notificationsEnabled)
+                                        "Push notifications are turned off in Settings."
+                                    else
+                                        "Grant notification permission to see system alerts.",
+                                    color = palette.textSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = palette.accentSecondary,
+                                modifier = Modifier.clickable {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        !TruthLensNotificationHelper.hasRuntimeNotificationPermission(context)
+                                    ) {
+                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        notificationsEnabled = true
+                                        sessionManager.pushNotificationsEnabled = true
+                                        hasSystemPerm = TruthLensNotificationHelper.canPostSystemNotifications(context)
+                                        TruthLensNotificationHelper.syncReminderSchedules(context, sessionManager)
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = "Enable",
+                                    color = palette.onAccent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -200,13 +316,13 @@ fun NotificationsScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (selectedFilterTab == 0) TealBright else Color(0xFF0F172A),
-                        border = BorderStroke(1.dp, if (selectedFilterTab == 0) TealBright else Color(0x33FFFFFF)),
+                        color = if (selectedFilterTab == 0) palette.accentSecondary else palette.cardBg,
+                        border = BorderStroke(1.dp, if (selectedFilterTab == 0) palette.accentSecondary else palette.cardBorder),
                         modifier = Modifier.clickable { selectedFilterTab = 0 }
                     ) {
                         Text(
-                            text = "All",
-                            color = if (selectedFilterTab == 0) DarkNavyStart else Color.White,
+                            text = "All (${notifications.size})",
+                            color = if (selectedFilterTab == 0) palette.onAccent else palette.textPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
@@ -215,8 +331,8 @@ fun NotificationsScreen(
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (selectedFilterTab == 1) TealBright else Color(0xFF0F172A),
-                        border = BorderStroke(1.dp, if (selectedFilterTab == 1) TealBright else Color(0x33FFFFFF)),
+                        color = if (selectedFilterTab == 1) palette.accentSecondary else palette.cardBg,
+                        border = BorderStroke(1.dp, if (selectedFilterTab == 1) palette.accentSecondary else palette.cardBorder),
                         modifier = Modifier.clickable { selectedFilterTab = 1 }
                     ) {
                         Row(
@@ -224,27 +340,69 @@ fun NotificationsScreen(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                         ) {
                             Text(
-                                text = "Unread ",
-                                color = if (selectedFilterTab == 1) DarkNavyStart else Color.White,
+                                text = "Unread ($unreadCount) ",
+                                color = if (selectedFilterTab == 1) palette.onAccent else palette.textPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(CoralWarningRed, CircleShape)
-                            )
+                            if (unreadCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(CoralWarningRed, CircleShape)
+                                )
+                            }
                         }
                     }
                 }
             }
 
             // 3. Notifications List
-            items(filteredList) { notification ->
-                NotificationRowCard(
-                    item = notification,
-                    onClick = { onNotificationClick(notification) }
-                )
+            if (filteredList.isEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp)
+                        ) {
+                            Text(text = "🔔", fontSize = 26.sp)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (selectedFilterTab == 1) "No unread notifications" else "No notifications yet",
+                                color = palette.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Fact-check results, login security alerts, and reminders appear here automatically.",
+                                color = palette.textSecondary,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(filteredList, key = { it.id.ifEmpty { it.title + it.timeAgo } }) { notification ->
+                    NotificationRowCard(
+                        item = notification,
+                        onClick = {
+                            if (!isPreview && notification.id.isNotBlank()) {
+                                TruthLensNotificationHelper.markNotificationRead(sessionManager, notification.id)
+                                reloadFeed()
+                            }
+                            onNotificationClick(notification)
+                        }
+                    )
+                }
             }
 
             // 4. Footer All Caught Up Note
@@ -255,10 +413,10 @@ fun NotificationsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(text = "✓ ", color = TealBright, fontSize = 12.sp)
+                    Text(text = "✓ ", color = palette.accentSecondary, fontSize = 12.sp)
                     Text(
                         text = "You're all caught up!",
-                        color = Color(0xFF64748B),
+                        color = palette.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -272,10 +430,11 @@ fun NotificationsScreen(
 
 @Composable
 fun NotificationRowCard(item: NotificationItem, onClick: () -> Unit) {
+    val palette = LocalAppPalette.current
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-        border = BorderStroke(1.dp, if (item.isUnread) Color(0x3300E5FF) else Color(0x1AFFFFFF)),
+        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+        border = BorderStroke(1.dp, if (item.isUnread) palette.accent.copy(alpha = 0.45f) else palette.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
@@ -302,7 +461,7 @@ fun NotificationRowCard(item: NotificationItem, onClick: () -> Unit) {
                         text = item.iconEmoji,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
+                        color = palette.textPrimary
                     )
                 }
 
@@ -311,7 +470,7 @@ fun NotificationRowCard(item: NotificationItem, onClick: () -> Unit) {
                 Column {
                     Text(
                         text = item.title,
-                        color = Color.White,
+                        color = palette.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -320,15 +479,15 @@ fun NotificationRowCard(item: NotificationItem, onClick: () -> Unit) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = item.subtitle,
-                        color = Color(0xFF94A3B8),
+                        color = palette.textSecondary,
                         fontSize = 11.sp,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = item.timeAgo,
-                        color = Color(0xFF64748B),
+                        color = palette.textSecondary.copy(alpha = 0.8f),
                         fontSize = 10.sp
                     )
                 }
@@ -339,7 +498,7 @@ fun NotificationRowCard(item: NotificationItem, onClick: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .background(TealBright, CircleShape)
+                        .background(palette.accentSecondary, CircleShape)
                 )
             }
         }

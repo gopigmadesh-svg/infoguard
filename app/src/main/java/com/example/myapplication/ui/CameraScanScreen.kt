@@ -48,6 +48,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun CameraScanScreen(
@@ -57,6 +58,7 @@ fun CameraScanScreen(
     onImageSelected: (Uri) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val palette = LocalAppPalette.current
     val isPreview = LocalInspectionMode.current
     var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -113,7 +115,7 @@ fun CameraScanScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -149,8 +151,8 @@ fun CameraScanScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier
                                 .size(42.dp)
                                 .clickable { onBackClick() }
@@ -160,7 +162,7 @@ fun CameraScanScreen(
                                 modifier = Modifier.padding(10.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                    drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                                 }
                             }
                         }
@@ -170,7 +172,7 @@ fun CameraScanScreen(
                         Column {
                             Text(
                                 text = "Scan with Camera",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp
@@ -178,7 +180,7 @@ fun CameraScanScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Frame a headline, document, or visual claim.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -187,8 +189,8 @@ fun CameraScanScreen(
                     // Camera Flip / Flash Button
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.size(42.dp)
                     ) {
                         Box(
@@ -205,8 +207,8 @@ fun CameraScanScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                    border = BorderStroke(1.5.dp, Color(0x3300E5FF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.5.dp, palette.cardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(380.dp)
@@ -334,8 +336,8 @@ fun CameraScanScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -345,7 +347,7 @@ fun CameraScanScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Gallery",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -387,8 +389,8 @@ fun CameraScanScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -398,7 +400,7 @@ fun CameraScanScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Flash",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -410,8 +412,8 @@ fun CameraScanScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                    border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -420,13 +422,13 @@ fun CameraScanScreen(
                     ) {
                         Box(modifier = Modifier.size(20.dp)) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawLockIcon(color = TealBright, strokeWidth = 3f)
+                                drawLockIcon(color = palette.accent, strokeWidth = 3f)
                             }
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Images are processed securely and are not published.",
-                            color = Color(0xFF94A3B8),
+                            color = palette.textSecondary,
                             fontSize = 11.sp,
                             lineHeight = 15.sp
                         )

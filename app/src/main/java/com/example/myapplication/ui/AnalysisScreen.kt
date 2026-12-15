@@ -32,6 +32,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,9 +55,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.data.OcrProcessor
 import com.example.myapplication.data.network.model.AnalysisResultDto
 import com.example.myapplication.data.network.repository.AnalysisRepository
+import com.example.myapplication.data.network.repository.SessionManager
+import com.example.myapplication.data.network.repository.TrendScoreStore
+import com.example.myapplication.notifications.TruthLensNotificationHelper
+import com.example.myapplication.ui.theme.LocalAppPalette
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -70,9 +79,14 @@ fun AnalysisScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isPreview = LocalInspectionMode.current
+    val palette = LocalAppPalette.current
     val analysisRepository = remember { AnalysisRepository() }
+    val sessionManager = remember { SessionManager(context) }
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var noClaimMessage by remember { mutableStateOf<String?>(null) }
+    var manualClaimInput by remember { mutableStateOf("") }
+    var submittedClaimOverride by remember { mutableStateOf<String?>(null) }
     var retryTrigger by remember { mutableStateOf(0) }
     var receivedResult by remember { mutableStateOf<AnalysisResultDto?>(null) }
 
@@ -92,33 +106,49 @@ fun AnalysisScreen(
     )
 
     if (!isPreview) {
-        // Run API request and animation in tandem
-        LaunchedEffect(retryTrigger) {
+        // Run API request and progress animation concurrently so UI reacts immediately
+        LaunchedEffect(retryTrigger, claimText, imageUri) {
             errorMessage = null
+            noClaimMessage = null
+            receivedResult = null
             progressAnim.snapTo(0f)
 
-            // Start smooth initial progress
-            progressAnim.animateTo(
-                targetValue = 0.65f,
-                animationSpec = tween(durationMillis = 1800, easing = FastOutSlowInEasing)
-            )
-
-            val repoResult = if (imageUri != null) {
-                analysisRepository.analyzeImageUri(
-                    context = context,
-                    userId = userId,
-                    imageUri = imageUri,
-                    claim = claimText.ifBlank { null },
-                    ocrText = claimText.ifBlank { null }
-                )
-            } else {
-                val trimmed = claimText.trim()
-                if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
-                    analysisRepository.analyzeUrl(userId, trimmed)
-                } else {
-                    val textToAnalyze = claimText.ifBlank { "Unspecified News Claim" }
-                    analysisRepository.analyzeClaim(userId, textToAnalyze)
+            val repoResult = coroutineScope {
+                val animJob = launch {
+                    progressAnim.animateTo(
+                        targetValue = 0.92f,
+                        animationSpec = tween(durationMillis = 8000, easing = FastOutSlowInEasing)
+                    )
                 }
+
+                val result = if (imageUri != null) {
+                    val manualOrPassedInput = submittedClaimOverride?.trim()?.takeIf { it.isNotBlank() } ?: claimText.trim()
+                    val safeUserClaim = if (manualOrPassedInput.isNotBlank()) {
+                        OcrProcessor.evaluateExtractedText(manualOrPassedInput).validClaimText
+                    } else null
+                    val extractedOcrEval = if (safeUserClaim == null) {
+                        OcrProcessor.evaluateExtractedText(OcrProcessor.extractTextFromImage(context, imageUri).trim())
+                    } else null
+                    val safeOcrClaim = extractedOcrEval?.validClaimText
+                    analysisRepository.analyzeImageUri(
+                        context = context,
+                        userId = userId,
+                        imageUri = imageUri,
+                        claim = safeUserClaim ?: safeOcrClaim,
+                        ocrText = safeOcrClaim
+                    )
+                } else {
+                    val trimmed = claimText.trim()
+                    if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+                        analysisRepository.analyzeUrl(userId, trimmed)
+                    } else {
+                        val textToAnalyze = claimText.ifBlank { "Unspecified News Claim" }
+                        analysisRepository.analyzeClaim(userId, textToAnalyze)
+                    }
+                }
+
+                animJob.cancel()
+                result
             }
 
             if (repoResult.isSuccess) {
@@ -126,25 +156,50 @@ fun AnalysisScreen(
                 // Complete animation to 100%
                 progressAnim.animateTo(
                     targetValue = 1.00f,
-                    animationSpec = tween(durationMillis = 1000, easing = LinearEasing)
+                    animationSpec = tween(durationMillis = 500, easing = LinearEasing)
                 )
-                delay(200.milliseconds)
+                delay(150.milliseconds)
                 receivedResult?.let {
+                    TrendScoreStore.invalidateCache()
+                    TruthLensNotificationHelper.notifyScanComplete(
+                        context = context,
+                        sessionManager = sessionManager,
+                        claimTitle = it.title,
+                        verdict = it.verdict,
+                        trustScore = it.trustScore
+                    )
                     onAnalysisSuccess(it)
                 } ?: run {
                     onAnalysisComplete()
                 }
             } else {
                 val err = repoResult.exceptionOrNull()?.message ?: "Could not connect to TruthLens analysis server"
-                errorMessage = err
-                onError(err)
+                val isNoClaim = err.contains("No verifiable factual claim", ignoreCase = true) ||
+                    err.contains("No readable factual claim", ignoreCase = true) ||
+                    err.contains("incomplete or unreadable text", ignoreCase = true) ||
+                    err.contains("Unable to extract a verifiable claim", ignoreCase = true) ||
+                    err.contains("identification questions", ignoreCase = true) ||
+                    err.contains("face-recognition", ignoreCase = true)
+                if (isNoClaim) {
+                    progressAnim.snapTo(0f)
+                    noClaimMessage = err
+                } else {
+                    errorMessage = err
+                    onError(err)
+                }
             }
         }
     }
 
+    val isAwaitingClaim = noClaimMessage != null
+    val isFailed = errorMessage != null
+    val activePulseScale = if (isFailed || isAwaitingClaim || isPreview) 1f else pulseScale
     val currentProgress = (progressAnim.value * 100).toInt()
+    val effectiveImageClaim = submittedClaimOverride?.trim()?.takeIf { it.isNotBlank() }
+        ?: claimText.trim().takeIf { OcrProcessor.isValidClaimText(it) }
     val displayClaim = when {
-        imageUri != null && claimText.isNotBlank() -> if (claimText.length > 55) claimText.take(52) + "..." else claimText
+        imageUri != null && !effectiveImageClaim.isNullOrBlank() ->
+            if (effectiveImageClaim.length > 55) effectiveImageClaim.take(52) + "..." else effectiveImageClaim
         imageUri != null -> "Visual Forensics & Media Analysis"
         claimText.isNotBlank() -> if (claimText.length > 55) claimText.take(52) + "..." else claimText
         else -> "Submitted news article claim..."
@@ -155,7 +210,7 @@ fun AnalysisScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -188,8 +243,8 @@ fun AnalysisScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable { onBackClick() }
@@ -199,7 +254,7 @@ fun AnalysisScreen(
                             modifier = Modifier.padding(10.dp)
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                             }
                         }
                     }
@@ -208,18 +263,104 @@ fun AnalysisScreen(
 
                     Column {
                         Text(
-                            text = "Analyzing Information...",
-                            color = Color.White,
+                            text = when {
+                                isAwaitingClaim -> "Add Claim to Verify"
+                                errorMessage != null -> "Verification Failed"
+                                else -> "Analyzing Information..."
+                            },
+                            color = palette.textPrimary,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.5).sp
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Deep claim verification & source cross-check.",
-                            color = Color(0xFF94A3B8),
+                            text = when {
+                                isAwaitingClaim -> "No verifiable claim text found in photo."
+                                errorMessage != null -> "Could not complete backend verification."
+                                else -> "Deep claim verification & source cross-check."
+                            },
+                            color = palette.textSecondary,
                             fontSize = 12.sp
                         )
+                    }
+                }
+            }
+
+            // Friendly guidance + manual claim entry if plain photo has no readable claim
+            if (noClaimMessage != null) {
+                item {
+                    val isManualValid = OcrProcessor.isValidClaimText(manualClaimInput)
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0x2600E5FF)),
+                        border = BorderStroke(1.dp, CyanAccent),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "ℹ️ No Verifiable Claim Detected",
+                                color = CyanAccent,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = noClaimMessage ?: "",
+                                color = palette.textPrimary,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                            OutlinedTextField(
+                                value = manualClaimInput,
+                                onValueChange = { manualClaimInput = it },
+                                placeholder = {
+                                    Text(
+                                        text = "Enter a claim related to this photo (4+ words)...",
+                                        color = palette.textSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                },
+                                textStyle = androidx.compose.ui.text.TextStyle(
+                                    color = palette.textPrimary,
+                                    fontSize = 12.sp
+                                ),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = palette.accentSecondary,
+                                    unfocusedBorderColor = palette.cardBorder,
+                                    cursorColor = palette.accentSecondary
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                minLines = 2,
+                                maxLines = 4,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = {
+                                        if (isManualValid) {
+                                            submittedClaimOverride = manualClaimInput.trim()
+                                            noClaimMessage = null
+                                            retryTrigger++
+                                        }
+                                    },
+                                    enabled = isManualValid,
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text(text = "Verify Claim", color = palette.onAccent, fontWeight = FontWeight.Bold)
+                                }
+                                Button(
+                                    onClick = onBackClick,
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceBtn),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text(text = "Go Back", color = palette.textPrimary)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -245,24 +386,27 @@ fun AnalysisScreen(
                             )
                             Text(
                                 text = errorMessage ?: "Unknown server error occurred",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(
-                                    onClick = { retryTrigger++ },
-                                    colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                                    onClick = {
+                                        errorMessage = null
+                                        retryTrigger++
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text(text = "Retry", color = DarkNavyStart, fontWeight = FontWeight.Bold)
+                                    Text(text = "Retry", color = palette.onAccent, fontWeight = FontWeight.Bold)
                                 }
                                 Button(
                                     onClick = onBackClick,
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0x331E293B)),
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceBtn),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text(text = "Go Back", color = Color.White)
+                                    Text(text = "Go Back", color = palette.textPrimary)
                                 }
                             }
                         }
@@ -289,7 +433,7 @@ fun AnalysisScreen(
                             // Outer diffuse ripple ring
                             drawCircle(
                                 color = Color(0x1A00E5FF),
-                                radius = 110.dp.toPx() * pulseScale,
+                                radius = 110.dp.toPx() * activePulseScale,
                                 center = Offset(centerX, centerY),
                                 style = Stroke(width = 1.dp.toPx())
                             )
@@ -297,7 +441,7 @@ fun AnalysisScreen(
                             // Middle glowing ring
                             drawCircle(
                                 color = Color(0x3300E5FF),
-                                radius = 85.dp.toPx() * pulseScale,
+                                radius = 85.dp.toPx() * activePulseScale,
                                 center = Offset(centerX, centerY),
                                 style = Stroke(width = 1.5.dp.toPx())
                             )
@@ -317,15 +461,15 @@ fun AnalysisScreen(
                         // Central Badge Circle
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF0F172A),
-                            border = BorderStroke(2.dp, TealBright),
+                            color = palette.cardBg,
+                            border = BorderStroke(2.dp, palette.accent),
                             modifier = Modifier.size(86.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Canvas(modifier = Modifier.size(38.dp)) {
                                     drawShieldPath(color = Color(0x3300E5FF), isStroke = false)
-                                    drawShieldPath(color = Color.White, isStroke = true, strokeWidth = 3f)
-                                    drawCheckmarkPath(color = CyanAccent, strokeWidth = 4f)
+                                    drawShieldPath(color = palette.textPrimary, isStroke = true, strokeWidth = 3f)
+                                    drawCheckmarkPath(color = palette.accentSecondary, strokeWidth = 4f)
                                 }
                             }
                         }
@@ -348,9 +492,17 @@ fun AnalysisScreen(
 
                     // Percentage Display
                     Text(
-                        text = "$currentProgress%",
-                        color = Color(0xFF38BDF8),
-                        fontSize = 36.sp,
+                        text = when {
+                            isAwaitingClaim -> "Ready"
+                            errorMessage != null -> "Stopped"
+                            else -> "$currentProgress%"
+                        },
+                        color = when {
+                            isAwaitingClaim -> CyanAccent
+                            errorMessage != null -> CoralWarningRed
+                            else -> Color(0xFF38BDF8)
+                        },
+                        fontSize = if (isFailed) 28.sp else 36.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp
                     )
@@ -358,8 +510,12 @@ fun AnalysisScreen(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     Text(
-                        text = "analysis in progress",
-                        color = Color(0xFF94A3B8),
+                        text = when {
+                            isAwaitingClaim -> "enter a claim above to verify"
+                            errorMessage != null -> "verification stopped at $currentProgress%"
+                            else -> "analysis in progress"
+                        },
+                        color = palette.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -370,8 +526,8 @@ fun AnalysisScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                    border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -393,7 +549,7 @@ fun AnalysisScreen(
                             Column {
                                 Text(
                                     text = displayClaim,
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -401,7 +557,7 @@ fun AnalysisScreen(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = if (imageUri != null) "Analyzing visual forensics & manipulation signals" else "Analyzing NLP semantics and sources",
-                                    color = Color(0xFF94A3B8),
+                                    color = palette.textSecondary,
                                     fontSize = 11.sp
                                 )
                             }
@@ -416,8 +572,12 @@ fun AnalysisScreen(
                                 .fillMaxWidth()
                                 .height(4.dp)
                                 .clip(CircleShape),
-                            color = TealBright,
-                            trackColor = Color(0x331E293B)
+                            color = when {
+                                isFailed -> CoralWarningRed
+                                isAwaitingClaim -> palette.accentSecondary
+                                else -> palette.accent
+                            },
+                            trackColor = palette.divider
                         )
                     }
                 }
@@ -428,27 +588,50 @@ fun AnalysisScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AnalysisStepRow(
                         title = "Text Pattern Analysis",
-                        subtitle = if (currentProgress >= 30) "Completed" else "In Progress...",
+                        subtitle = when {
+                            currentProgress >= 30 -> "Completed"
+                            isAwaitingClaim -> "Awaiting Claim"
+                            isFailed -> "Stopped"
+                            else -> "In Progress..."
+                        },
                         isCompleted = currentProgress >= 30,
-                        isInProgress = currentProgress < 30
+                        isInProgress = !isFailed && !isAwaitingClaim && currentProgress < 30
                     )
                     AnalysisStepRow(
                         title = "Source Credibility Check",
-                        subtitle = if (currentProgress >= 60) "Completed" else if (currentProgress >= 30) "In Progress..." else "Pending",
+                        subtitle = when {
+                            currentProgress >= 60 -> "Completed"
+                            isAwaitingClaim -> "Pending Claim"
+                            isFailed -> "Stopped"
+                            currentProgress >= 30 -> "In Progress..."
+                            else -> "Pending"
+                        },
                         isCompleted = currentProgress >= 60,
-                        isInProgress = currentProgress in 30..59
+                        isInProgress = !isFailed && !isAwaitingClaim && currentProgress in 30..59
                     )
                     AnalysisStepRow(
                         title = "Claims and Evidence Review",
-                        subtitle = if (currentProgress >= 90) "Completed" else if (currentProgress >= 60) "In Progress..." else "Pending",
+                        subtitle = when {
+                            currentProgress >= 90 -> "Completed"
+                            isAwaitingClaim -> "Pending Claim"
+                            isFailed -> "Stopped"
+                            currentProgress >= 60 -> "In Progress..."
+                            else -> "Pending"
+                        },
                         isCompleted = currentProgress >= 90,
-                        isInProgress = currentProgress in 60..89
+                        isInProgress = !isFailed && !isAwaitingClaim && currentProgress in 60..89
                     )
                     AnalysisStepRow(
                         title = "Cross-Source Aggregation",
-                        subtitle = if (currentProgress >= 100) "Completed" else if (currentProgress >= 90) "In Progress..." else "Pending",
+                        subtitle = when {
+                            currentProgress >= 100 -> "Completed"
+                            isAwaitingClaim -> "Pending Claim"
+                            isFailed -> "Stopped"
+                            currentProgress >= 90 -> "In Progress..."
+                            else -> "Pending"
+                        },
                         isCompleted = currentProgress >= 100,
-                        isInProgress = currentProgress in 90..99
+                        isInProgress = !isFailed && !isAwaitingClaim && currentProgress in 90..99
                     )
                 }
             }
@@ -465,12 +648,13 @@ fun AnalysisStepRow(
     isCompleted: Boolean,
     isInProgress: Boolean
 ) {
+    val palette = LocalAppPalette.current
     Card(
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
         border = BorderStroke(
             width = 1.dp,
-            color = if (isInProgress) TealBright.copy(alpha = 0.5f) else Color(0x1AFFFFFF)
+            color = if (isInProgress) palette.accent.copy(alpha = 0.5f) else palette.cardBorder
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -484,15 +668,15 @@ fun AnalysisStepRow(
                 shape = CircleShape,
                 color = when {
                     isCompleted -> HighTrustGreen.copy(alpha = 0.2f)
-                    isInProgress -> TealBright.copy(alpha = 0.2f)
-                    else -> Color(0x1F1E293B)
+                    isInProgress -> palette.accent.copy(alpha = 0.2f)
+                    else -> palette.surfaceBtn
                 },
                 border = BorderStroke(
                     width = 1.dp,
                     color = when {
                         isCompleted -> HighTrustGreen
-                        isInProgress -> TealBright
-                        else -> Color(0x33FFFFFF)
+                        isInProgress -> palette.accent
+                        else -> palette.cardBorder
                     }
                 ),
                 modifier = Modifier.size(24.dp)
@@ -507,7 +691,7 @@ fun AnalysisStepRow(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(TealBright)
+                                .background(palette.accent)
                         )
                     }
                 }
@@ -518,14 +702,14 @@ fun AnalysisStepRow(
             Column {
                 Text(
                     text = title,
-                    color = Color.White,
+                    color = palette.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    color = if (isInProgress) TealBright else Color(0xFF64748B),
+                    color = if (isInProgress) palette.accent else palette.textSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )

@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun LogoutScreen(
@@ -49,18 +50,27 @@ fun LogoutScreen(
     onCancelClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val palette = LocalAppPalette.current
     val viewModel = authViewModel ?: remember {
         val sessionManager = SessionManager(context)
         AuthViewModel(AuthRepository(sessionManager))
     }
-    val userName = viewModel.currentUserName.ifEmpty { "Alex Morgan" }
-    val userEmail = viewModel.currentUserEmail.ifEmpty { "alex.morgan@example.com" }
+    val userName = viewModel.currentUserName.ifEmpty { "TruthLens User" }
+    val userEmail = viewModel.currentUserEmail
+    val userInitials = remember(userName) {
+        val parts = userName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        when {
+            parts.size >= 2 -> "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
+            parts.size == 1 -> parts[0].take(2).uppercase()
+            else -> "U"
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -164,7 +174,7 @@ fun LogoutScreen(
                     // Title: Log out of TruthLens?
                     Text(
                         text = "Log out of TruthLens?",
-                        color = Color.White,
+                        color = palette.textPrimary,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp,
@@ -176,7 +186,7 @@ fun LogoutScreen(
                     // Subtitle
                     Text(
                         text = "You'll need to sign in again to access recent checks, reports, and personalized recommendations.",
-                        color = Color(0xFF94A3B8),
+                        color = palette.textSecondary,
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         textAlign = TextAlign.Center,
@@ -188,8 +198,8 @@ fun LogoutScreen(
                     // Active Account Card
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -216,7 +226,7 @@ fun LogoutScreen(
                                             )
                                     ) {
                                         Text(
-                                            text = "AM",
+                                            text = userInitials,
                                             color = Color.White,
                                             fontSize = 16.sp,
                                             fontWeight = FontWeight.ExtraBold
@@ -229,14 +239,14 @@ fun LogoutScreen(
                                 Column {
                                     Text(
                                         text = userName,
-                                        color = Color.White,
+                                        color = palette.textPrimary,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = userEmail,
-                                        color = Color(0xFF64748B),
+                                        color = palette.textSecondary,
                                         fontSize = 11.sp
                                     )
                                 }
@@ -264,8 +274,8 @@ fun LogoutScreen(
                     // Security Confirmation Banner
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -274,13 +284,13 @@ fun LogoutScreen(
                         ) {
                             Box(modifier = Modifier.size(20.dp)) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawLockIcon(color = TealBright, strokeWidth = 3f)
+                                    drawLockIcon(color = palette.accent, strokeWidth = 3f)
                                 }
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = "Your saved articles and fact-check history will remain securely stored.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp
                             )
@@ -297,7 +307,7 @@ fun LogoutScreen(
                 ) {
                     Button(
                         onClick = { viewModel.logout(onConfirmLogoutClick) },
-                        colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -305,7 +315,7 @@ fun LogoutScreen(
                     ) {
                         Text(
                             text = "Log Out",
-                            color = DarkNavyStart,
+                            color = palette.onAccent,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -315,8 +325,8 @@ fun LogoutScreen(
 
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
@@ -329,7 +339,7 @@ fun LogoutScreen(
                         ) {
                             Text(
                                 text = "Cancel",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )

@@ -1,6 +1,9 @@
 package com.example.myapplication.data.network.model
 
+import com.example.myapplication.data.network.client.RetrofitClient
+import com.google.gson.JsonParser
 import com.google.gson.annotations.SerializedName
+import com.google.gson.reflect.TypeToken
 
 data class AnalyzeClaimRequest(
     @SerializedName("user_id")
@@ -191,7 +194,7 @@ data class AnalysisResultDto(
     val pageSignals: List<PageSignalDto> = emptyList(),
 
     @SerializedName("is_ssl_verified")
-    val isSslVerified: Boolean = true,
+    val isSslVerified: Boolean = false,
 
     @SerializedName("effective_url")
     val effectiveUrl: String? = null,
@@ -229,5 +232,196 @@ data class RecentScanDto(
     val sourceCredibility: String? = null,
 
     @SerializedName("created_at")
-    val createdAt: String
+    val createdAt: String,
+
+    @SerializedName("reasoning")
+    val reasoning: String? = null,
+
+    @SerializedName("image_url")
+    val imageUrl: String? = null
 )
+
+data class TrendTopicItemDto(
+    @SerializedName("topic")
+    val topic: String = "",
+
+    @SerializedName("count")
+    val count: Int = 0,
+
+    @SerializedName("percentage")
+    val percentage: Int = 0,
+
+    @SerializedName("avg_trust_score")
+    val avgTrustScore: Int? = null
+)
+
+data class TrendingClaimItemDto(
+    @SerializedName("id")
+    val id: Int = 0,
+
+    @SerializedName("title")
+    val title: String = "",
+
+    @SerializedName("topic")
+    val topic: String = "General News",
+
+    @SerializedName("scan_type")
+    val scanType: String = "news",
+
+    @SerializedName("verdict")
+    val verdict: String = "Needs Further Verification",
+
+    @SerializedName("trust_score")
+    val trustScore: Int? = null,
+
+    @SerializedName("is_insufficient_evidence")
+    val isInsufficientEvidence: Boolean = false,
+
+    @SerializedName("created_at")
+    val createdAt: String = ""
+)
+
+data class TrendInsightsDto(
+    @SerializedName("most_checked_topic")
+    val mostCheckedTopic: String = "No Topics Yet",
+
+    @SerializedName("most_checked_count")
+    val mostCheckedCount: Int = 0,
+
+    @SerializedName("total_checks")
+    val totalChecks: Int = 0,
+
+    @SerializedName("average_trust_score")
+    val averageTrustScore: Int? = null,
+
+    @SerializedName("topic_breakdown")
+    val topicBreakdown: List<TrendTopicItemDto> = emptyList(),
+
+    @SerializedName("trending_claims")
+    val trendingClaims: List<TrendingClaimItemDto> = emptyList(),
+
+    @SerializedName("updated_at")
+    val updatedAt: String = "",
+
+    @SerializedName("retention_days")
+    val retentionDays: Int = 14
+)
+
+fun RecentScanDto.toAnalysisResultDto(): AnalysisResultDto {
+    var parsedSummary = "Verified scan record #$id from history."
+    var parsedReasons = emptyList<String>()
+    var parsedSuppSources = emptyList<AnalysisSourceDto>()
+    var parsedContraSources = emptyList<AnalysisSourceDto>()
+    var parsedMetrics = emptyList<ReportMetricDto>()
+    var parsedSubClaims = emptyList<SubClaimDto>()
+    var parsedImageSignals = emptyList<ImageSignalDto>()
+    var parsedPageSignals = emptyList<PageSignalDto>()
+    var parsedRiskLevel: String? = null
+    var parsedRiskExplanation: String? = null
+    var parsedEvidenceSupportingScore: String? = null
+    var parsedSupportingEvidence: String? = null
+    var parsedContradictingEvidence: String? = null
+    var parsedVerificationLimitations: String? = null
+    var parsedCaveat: String? = null
+    var parsedDomain: String? = null
+    var parsedEffectiveUrl: String? = null
+    var parsedSearchTime: String? = null
+    var parsedFormattedDate: String? = createdAt
+
+    if (!reasoning.isNullOrBlank()) {
+        try {
+            val jsonObject = JsonParser.parseString(reasoning).asJsonObject
+            fun optStr(key: String): String? =
+                jsonObject.get(key)?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+
+            optStr("summary")?.let { parsedSummary = it }
+            optStr("reply")?.takeIf { it.isNotBlank() }?.let { aiReplyText ->
+                parsedSummary = aiReplyText
+            }
+            jsonObject.get("reasons")?.takeIf { !it.isJsonNull && it.isJsonArray }?.let { el ->
+                val listType = object : TypeToken<List<String>>() {}.type
+                parsedReasons = RetrofitClient.gson.fromJson(el, listType) ?: emptyList()
+            }
+            jsonObject.get("supporting_sources")?.takeIf { !it.isJsonNull && it.isJsonArray }?.let { el ->
+                val listType = object : TypeToken<List<AnalysisSourceDto>>() {}.type
+                parsedSuppSources = RetrofitClient.gson.fromJson(el, listType) ?: emptyList()
+            }
+            jsonObject.get("contradicting_sources")?.takeIf { !it.isJsonNull && it.isJsonArray }?.let { el ->
+                val listType = object : TypeToken<List<AnalysisSourceDto>>() {}.type
+                parsedContraSources = RetrofitClient.gson.fromJson(el, listType) ?: emptyList()
+            }
+            jsonObject.get("metrics")?.takeIf { !it.isJsonNull && it.isJsonArray }?.let { el ->
+                val listType = object : TypeToken<List<ReportMetricDto>>() {}.type
+                parsedMetrics = RetrofitClient.gson.fromJson(el, listType) ?: emptyList()
+            }
+            jsonObject.get("sub_claims")?.takeIf { !it.isJsonNull && it.isJsonArray }?.let { el ->
+                val listType = object : TypeToken<List<SubClaimDto>>() {}.type
+                parsedSubClaims = RetrofitClient.gson.fromJson(el, listType) ?: emptyList()
+            }
+            jsonObject.get("image_signals")?.takeIf { !it.isJsonNull && it.isJsonArray }?.let { el ->
+                val listType = object : TypeToken<List<ImageSignalDto>>() {}.type
+                parsedImageSignals = RetrofitClient.gson.fromJson(el, listType) ?: emptyList()
+            }
+            jsonObject.get("page_signals")?.takeIf { !it.isJsonNull && it.isJsonArray }?.let { el ->
+                val listType = object : TypeToken<List<PageSignalDto>>() {}.type
+                parsedPageSignals = RetrofitClient.gson.fromJson(el, listType) ?: emptyList()
+            }
+            optStr("risk_level")?.let { parsedRiskLevel = it }
+            optStr("risk_explanation")?.let { parsedRiskExplanation = it }
+            optStr("evidence_supporting_score")?.let { parsedEvidenceSupportingScore = it }
+            optStr("supporting_evidence")?.let { parsedSupportingEvidence = it }
+            optStr("contradicting_evidence")?.let { parsedContradictingEvidence = it }
+            optStr("verification_limitations")?.let { parsedVerificationLimitations = it }
+            optStr("caveat")?.let { parsedCaveat = it }
+            optStr("domain")?.let { parsedDomain = it }
+            optStr("effective_url")?.let { parsedEffectiveUrl = it }
+            optStr("search_time")?.let { parsedSearchTime = it }
+            optStr("formatted_date")?.let { parsedFormattedDate = it }
+        } catch (_: Exception) {}
+    }
+
+    val effectiveInsufficient = isInsufficientEvidence ||
+        trustScore == null ||
+        verdict.contains("Further", ignoreCase = true) ||
+        verdict.contains("Insufficient", ignoreCase = true) ||
+        verdict.contains("Unverified", ignoreCase = true)
+
+    val fallbackRisk = when {
+        effectiveInsufficient -> "Moderate Caution Risk"
+        verdict.contains("False", ignoreCase = true) || verdict.contains("Fake", ignoreCase = true) -> "Critical Misinformation Risk"
+        verdict.contains("Manipulated", ignoreCase = true) || verdict.contains("AI-Generated", ignoreCase = true) ||
+            verdict.contains("Misleading", ignoreCase = true) -> "High Risk"
+        else -> "Minimal Risk"
+    }
+
+    return AnalysisResultDto(
+        id = id,
+        title = title,
+        content = parsedEffectiveUrl ?: title,
+        trustScore = trustScore,
+        isInsufficientEvidence = effectiveInsufficient,
+        verdict = verdict,
+        riskLevel = parsedRiskLevel ?: fallbackRisk,
+        riskExplanation = parsedRiskExplanation ?: "Verification record loaded from scan history.",
+        summary = parsedSummary,
+        reasons = parsedReasons,
+        evidenceSupportingScore = parsedEvidenceSupportingScore,
+        pageSignals = parsedPageSignals,
+        subClaims = parsedSubClaims,
+        supportingSources = parsedSuppSources,
+        contradictingSources = parsedContraSources,
+        metrics = parsedMetrics,
+        supportingEvidence = parsedSupportingEvidence,
+        contradictingEvidence = parsedContradictingEvidence,
+        verificationLimitations = parsedVerificationLimitations,
+        caveat = parsedCaveat,
+        sourceCredibility = sourceCredibility,
+        domain = parsedDomain,
+        scanType = scanType,
+        imageUrl = imageUrl,
+        effectiveUrl = parsedEffectiveUrl,
+        formattedDate = parsedFormattedDate,
+        searchTime = parsedSearchTime,
+        timestamp = createdAt
+    )
+}

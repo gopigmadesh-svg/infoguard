@@ -37,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.network.model.AnalysisResultDto
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun CompleteScreen(
@@ -44,6 +45,7 @@ fun CompleteScreen(
     onViewResultClick: () -> Unit = {},
     onBackToHomeClick: () -> Unit = {}
 ) {
+    val palette = LocalAppPalette.current
     val displayTitle = analysisResult?.title?.ifEmpty { null } ?: "Submitted news article claim..."
     val displayTag = analysisResult?.verdict?.uppercase() ?: "FACT-CHECK COMPLETE"
     val displayDate = analysisResult?.formattedDate ?: "Completed just now"
@@ -53,7 +55,7 @@ fun CompleteScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -194,7 +196,7 @@ fun CompleteScreen(
                     // Title: Fact-Check Complete
                     Text(
                         text = "Fact-Check Complete",
-                        color = Color.White,
+                        color = palette.textPrimary,
                         fontSize = 32.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp,
@@ -206,7 +208,7 @@ fun CompleteScreen(
                     // Subtitle
                     Text(
                         text = "Your content has been analyzed. Review the verdict and supporting evidence before sharing.",
-                        color = Color(0xFF94A3B8),
+                        color = palette.textSecondary,
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         textAlign = TextAlign.Center,
@@ -218,8 +220,8 @@ fun CompleteScreen(
                     // Submission Summary Card
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -261,7 +263,7 @@ fun CompleteScreen(
 
                                 Text(
                                     text = displayTitle,
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 2
@@ -269,7 +271,7 @@ fun CompleteScreen(
 
                                 Text(
                                     text = displayDate,
-                                    color = Color(0xFF64748B),
+                                    color = palette.textSecondary,
                                     fontSize = 10.sp
                                 )
                             }
@@ -290,7 +292,7 @@ fun CompleteScreen(
                     ) {
                         Button(
                             onClick = onViewResultClick,
-                            colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accentSecondary),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -298,7 +300,7 @@ fun CompleteScreen(
                         ) {
                             Text(
                                 text = "View Result",
-                                color = DarkNavyStart,
+                                color = palette.onAccent,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -306,8 +308,8 @@ fun CompleteScreen(
 
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(52.dp)
@@ -320,7 +322,7 @@ fun CompleteScreen(
                             ) {
                                 Text(
                                     text = "Back to Home",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -332,7 +334,7 @@ fun CompleteScreen(
 
                     Text(
                         text = "Think. Verify. Share.",
-                        color = Color(0xFF64748B),
+                        color = palette.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )

@@ -13,18 +13,9 @@ import kotlinx.coroutines.withContext
  */
 class ArticleRepository {
 
-    private val apiService = RetrofitClient.apiService
-
     suspend fun getSavedArticles(userId: Int): Result<List<SavedArticleDto>> = withContext(Dispatchers.IO) {
         try {
-            val response = try {
-                apiService.getSavedArticles(userId)
-            } catch (e: Exception) {
-                DirectApiClient.getJson<List<SavedArticleDto>>(
-                    "articles/get_saved.php",
-                    mapOf("user_id" to userId.toString())
-                )
-            }
+            val response = RetrofitClient.executeApiCall { it.getSavedArticles(userId) }
 
             if (response.success) {
                 Result.success(response.data ?: emptyList())
@@ -53,11 +44,7 @@ class ArticleRepository {
                 url = url,
                 trustScore = trustScore
             )
-            val response = try {
-                apiService.saveArticle(request)
-            } catch (e: Exception) {
-                DirectApiClient.postJson<Unit>("articles/save_article.php", request)
-            }
+            val response = RetrofitClient.executeApiCall { it.saveArticle(request) }
 
             if (response.success) {
                 Result.success(Unit)
@@ -75,11 +62,7 @@ class ArticleRepository {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val request = RemoveArticleRequest(userId = userId, articleId = articleId)
-            val response = try {
-                apiService.removeSavedArticle(request)
-            } catch (e: Exception) {
-                DirectApiClient.postJson<Unit>("articles/remove_saved.php", request)
-            }
+            val response = RetrofitClient.executeApiCall { it.removeSavedArticle(request) }
 
             if (response.success) {
                 Result.success(Unit)

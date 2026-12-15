@@ -1,12 +1,5 @@
 package com.example.myapplication.ui
 
-import android.Manifest
-import android.content.Context
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,157 +16,64 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import coil.compose.AsyncImage
-import com.example.myapplication.data.OcrProcessor
-import kotlinx.coroutines.launch
-import java.io.File
+
+import com.example.myapplication.ui.theme.LocalAppPalette
 
 @Composable
 fun ScanScreen(
+    currentTheme: String = "Dark Cyan",
     onBackClick: () -> Unit = {},
-    onScanFinished: () -> Unit = {},
-    onScanNewsClick: (String) -> Unit = {},
-    onScanImageClick: (Uri?, String) -> Unit = { _, _ -> },
-    onScanUrlClick: (String) -> Unit = {},
+    onScanNewsCardClick: () -> Unit = {},
+    onScanImageCardClick: () -> Unit = {},
+    onAiAssistantCardClick: () -> Unit = {},
     onTabSelected: (Int) -> Unit = {}
 ) {
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val isPreview = LocalInspectionMode.current
-
-    var textClaim by remember { mutableStateOf("") }
-    var urlClaim by remember { mutableStateOf("https://example.com/article") }
-
-    // Image & Camera States
-    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
-    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var isProcessingOcr by remember { mutableStateOf(false) }
-    var extractedOcrText by remember { mutableStateOf("") }
-
-    fun processSelectedImage(uri: Uri) {
-        val validation = OcrProcessor.validateImageUri(context, uri)
-        if (!validation.isValid) {
-            Toast.makeText(context, validation.errorMessage, Toast.LENGTH_LONG).show()
-            return
-        }
-
-        selectedImageUri = uri
-        isProcessingOcr = true
-
-        coroutineScope.launch {
-            val extractedText = OcrProcessor.extractTextFromImage(context, uri)
-            extractedOcrText = extractedText
-            if (extractedText.isNotBlank() && !extractedText.startsWith("No readable text")) {
-                if (textClaim.isBlank()) {
-                    textClaim = extractedText
-                }
-            }
-            isProcessingOcr = false
-        }
-    }
-
-    // Launchers
-    val galleryLauncher = if (!isPreview) {
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.GetContent()
-        ) { uri: Uri? ->
-            uri?.let { processSelectedImage(it) }
-        }
-    } else null
-
-    val cameraLauncher = if (!isPreview) {
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.TakePicture()
-        ) { success: Boolean ->
-            if (success && tempCameraUri != null) {
-                processSelectedImage(tempCameraUri!!)
-            }
-        }
-    } else null
-
-    val cameraPermissionLauncher = if (!isPreview) {
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.RequestPermission()
-        ) { isGranted: Boolean ->
-            if (isGranted) {
-                val cameraUri = createTempImageUri(context)
-                if (cameraUri != Uri.EMPTY) {
-                    tempCameraUri = cameraUri
-                    cameraLauncher?.launch(cameraUri)
-                }
-            } else {
-                Toast.makeText(context, "Camera permission is required to take a photo.", Toast.LENGTH_SHORT).show()
-            }
-        }
-    } else null
-
-    fun launchCamera() {
-        if (isPreview) return
-        val permissionCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
-        if (permissionCheck == PackageManager.PERMISSION_GRANTED) {
-            val cameraUri = createTempImageUri(context)
-            if (cameraUri != Uri.EMPTY) {
-                tempCameraUri = cameraUri
-                cameraLauncher?.launch(cameraUri)
-            }
-        } else {
-            cameraPermissionLauncher?.launch(Manifest.permission.CAMERA)
-        }
-    }
+    val palette = LocalAppPalette.current
+    val isDark = palette.isDark
+    val bgColors = palette.bgColors
+    val cardBg = palette.cardBg
+    val cardBorder = palette.cardBorder
+    val textPrimary = palette.textPrimary
+    val textSecondary = palette.textSecondary
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = bgColors
                 )
             )
     ) {
         // Ambient background glow
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val glowColor = if (isDark) Color(0x2000E5FF) else Color(0x140E7490)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x2000E5FF), Color.Transparent),
+                    colors = listOf(glowColor, Color.Transparent),
                     center = Offset(size.width * 0.15f, size.height * 0.15f),
-                    radius = size.width * 0.6f
+                    radius = size.width * 0.65f
                 ),
                 center = Offset(size.width * 0.15f, size.height * 0.15f),
-                radius = size.width * 0.6f
+                radius = size.width * 0.65f
             )
         }
 
@@ -182,7 +82,7 @@ fun ScanScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 item { Spacer(modifier = Modifier.height(36.dp)) }
@@ -194,49 +94,35 @@ fun ScanScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0x261E293B),
-                                border = BorderStroke(1.dp, Color(0x3300E5FF)),
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clickable { onBackClick() }
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(10.dp)
-                                ) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(14.dp))
-
-                            Column {
-                                Text(
-                                    text = "Check Information",
-                                    color = Color.White,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = (-0.5).sp
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Choose an input method to verify claims.",
-                                    color = Color(0xFF94A3B8),
-                                    fontSize = 12.sp
-                                )
-                            }
+                        Column {
+                            Text(
+                                text = "TRUTHLENS SCAN HUB",
+                                color = palette.accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.5.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Verification Tools",
+                                color = textPrimary,
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.5).sp
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Select an independent tool to begin analysis.",
+                                color = textSecondary,
+                                fontSize = 12.sp
+                            )
                         }
 
                         // History Refresh Icon Button
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(
@@ -244,7 +130,7 @@ fun ScanScreen(
                                 modifier = Modifier.padding(10.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawHistoryIcon(color = Color(0xFF94A3B8), strokeWidth = 3f)
+                                    drawHistoryIcon(color = textSecondary, strokeWidth = 3f)
                                 }
                             }
                         }
@@ -252,443 +138,56 @@ fun ScanScreen(
                 }
 
                 // ==========================================
-                // OPTION 1: NEWS TEXT INPUT CARD
+                // SELECTION CARD 1: SCAN NEWS
                 // ==========================================
                 item {
-                    Card(
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0x2600E5FF))
-                                ) {
-                                    Text(text = "📄", fontSize = 16.sp)
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = "OPTION 1",
-                                        color = CyanAccent,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 1.sp
-                                    )
-                                    Text(
-                                        text = "Enter News Text",
-                                        color = Color.White,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            OutlinedTextField(
-                                value = textClaim,
-                                onValueChange = { if (it.length <= 1000) textClaim = it },
-                                placeholder = {
-                                    Text(
-                                        text = "Paste a news headline, claim, or article text...",
-                                        color = Color(0xFF64748B),
-                                        fontSize = 13.sp
-                                    )
-                                },
-                                shape = RoundedCornerShape(16.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = CyanAccent,
-                                    unfocusedBorderColor = Color(0x3300E5FF),
-                                    focusedContainerColor = Color(0xFF1E293B),
-                                    unfocusedContainerColor = Color(0xFF1E293B),
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(130.dp)
-                            )
-
-                            Text(
-                                text = "${textClaim.length} / 1000",
-                                color = Color(0xFF64748B),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.align(Alignment.End)
-                            )
-
-                            Button(
-                                onClick = {
-                                    if (textClaim.isNotBlank()) {
-                                        onScanNewsClick(textClaim.trim())
-                                    } else {
-                                        Toast.makeText(context, "Please enter news text or a claim to verify.", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = TealBright),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(text = "🔍 ", fontSize = 14.sp)
-                                    Text(
-                                        text = "Scan News",
-                                        color = DarkNavyStart,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ScanOptionSelectionCard(
+                        title = "Scan News",
+                        subtitle = "Verify news articles, headlines, and text claims against multi-source wire registries.",
+                        badgeText = "NEWS & CLAIMS",
+                        badgeColor = CyanAccent,
+                        iconEmoji = "📄",
+                        iconBgColor = Color(0x2600E5FF),
+                        onClick = onScanNewsCardClick
+                    )
                 }
 
                 // ==========================================
-                // OPTION 2: IMAGE UPLOAD / CAMERA CARD
+                // SELECTION CARD 2: SCAN IMAGE
                 // ==========================================
                 item {
-                    Card(
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x337C3AED)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0x267C3AED))
-                                ) {
-                                    Text(text = "🖼️", fontSize = 16.sp)
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = "OPTION 2",
-                                        color = PurpleInfo,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 1.sp
-                                    )
-                                    Text(
-                                        text = "Upload Image or Take Photo",
-                                        color = Color.White,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            if (selectedImageUri != null) {
-                                // Image Selected Preview
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Selected Image",
-                                            color = Color.White,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = Color(0x2600E5FF),
-                                                border = BorderStroke(1.dp, Color(0x4D00E5FF)),
-                                                modifier = Modifier.clickable { galleryLauncher?.launch("image/*") }
-                                            ) {
-                                                Text(
-                                                    text = "Change",
-                                                    color = CyanAccent,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                )
-                                            }
-
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = Color(0x26F87171),
-                                                border = BorderStroke(1.dp, Color(0x4DF87171)),
-                                                modifier = Modifier.clickable {
-                                                    selectedImageUri = null
-                                                    extractedOcrText = ""
-                                                }
-                                            ) {
-                                                Text(
-                                                    text = "Remove 🗑️",
-                                                    color = LowTrustRed,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(160.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(Color(0xFF1E293B))
-                                    ) {
-                                        AsyncImage(
-                                            model = selectedImageUri,
-                                            contentDescription = "Uploaded / Captured Image Preview",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-
-                                    if (isProcessingOcr) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(vertical = 4.dp)
-                                        ) {
-                                            CircularProgressIndicator(
-                                                color = TealBright,
-                                                strokeWidth = 2.dp,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = "Extracting news text with OCR...",
-                                                color = Color(0xFF94A3B8),
-                                                fontSize = 11.sp
-                                            )
-                                        }
-                                    } else if (extractedOcrText.isNotBlank()) {
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = Color(0x1F1E293B),
-                                            border = BorderStroke(1.dp, Color(0x3300E5FF)),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Column(modifier = Modifier.padding(10.dp)) {
-                                                Text(
-                                                    text = "EXTRACTED TEXT (OCR)",
-                                                    color = CyanAccent,
-                                                    fontSize = 8.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    letterSpacing = 0.5.sp
-                                                )
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Text(
-                                                    text = extractedOcrText,
-                                                    color = Color.White,
-                                                    fontSize = 11.sp,
-                                                    lineHeight = 15.sp
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                // Choice Area: Take Photo or Gallery
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(130.dp)
-                                ) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f), 0f)
-                                        drawRoundRect(
-                                            color = Color(0x337C3AED),
-                                            size = size,
-                                            cornerRadius = CornerRadius(16.dp.toPx()),
-                                            style = Stroke(width = 1.5.dp.toPx(), pathEffect = pathEffect)
-                                        )
-                                    }
-
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center,
-                                        modifier = Modifier.padding(12.dp)
-                                    ) {
-                                        Text(
-                                            text = "JPG, JPEG, or PNG up to 10MB supported",
-                                            color = Color(0xFF64748B),
-                                            fontSize = 10.sp
-                                        )
-
-                                        Spacer(modifier = Modifier.height(12.dp))
-
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Button(
-                                                onClick = { galleryLauncher?.launch("image/*") },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0x2600E5FF)),
-                                                shape = RoundedCornerShape(12.dp),
-                                                border = BorderStroke(1.dp, CyanAccent)
-                                            ) {
-                                                Text(
-                                                    text = "🖼️ Upload from Gallery",
-                                                    color = CyanAccent,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-
-                                            Button(
-                                                onClick = { launchCamera() },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0x267C3AED)),
-                                                shape = RoundedCornerShape(12.dp),
-                                                border = BorderStroke(1.dp, PurpleInfo)
-                                            ) {
-                                                Text(
-                                                    text = "📷 Take Photo",
-                                                    color = Color.White,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Button(
-                                onClick = {
-                                    if (selectedImageUri != null) {
-                                        onScanImageClick(selectedImageUri, extractedOcrText)
-                                    } else {
-                                        Toast.makeText(context, "Please upload an image or take a photo first.", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = PurpleInfo),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(text = "🪄 ", fontSize = 14.sp)
-                                    Text(
-                                        text = "Scan Image",
-                                        color = Color.White,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ScanOptionSelectionCard(
+                        title = "Scan Image",
+                        subtitle = "Analyze and verify uploaded images, captured photos, or visual claims.",
+                        badgeText = "VISUAL FORENSICS",
+                        badgeColor = PurpleInfo,
+                        iconEmoji = "🖼️",
+                        iconBgColor = Color(0x267C3AED),
+                        onClick = onScanImageCardClick
+                    )
                 }
 
                 // ==========================================
-                // OPTION 3: WEBSITE OR ARTICLE URL CARD
+                // SELECTION CARD 3: AI ASSISTANT
                 // ==========================================
                 item {
-                    Card(
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x33F59E0B)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0x26F59E0B))
-                                ) {
-                                    Text(text = "🔗", fontSize = 16.sp)
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = "OPTION 3",
-                                        color = WarningYellow,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 1.sp
-                                    )
-                                    Text(
-                                        text = "Enter Website or Article URL",
-                                        color = Color.White,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            OutlinedTextField(
-                                value = urlClaim,
-                                onValueChange = { urlClaim = it },
-                                singleLine = true,
-                                leadingIcon = {
-                                    Box(modifier = Modifier.size(20.dp)) {
-                                        Canvas(modifier = Modifier.fillMaxSize()) {
-                                            drawLinkIcon(color = WarningYellow, strokeWidth = 3f)
-                                        }
-                                    }
-                                },
-                                shape = RoundedCornerShape(16.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = WarningYellow,
-                                    unfocusedBorderColor = Color(0x33F59E0B),
-                                    focusedContainerColor = Color(0xFF1E293B),
-                                    unfocusedContainerColor = Color(0xFF1E293B),
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            Button(
-                                onClick = { onScanUrlClick(urlClaim) },
-                                colors = ButtonDefaults.buttonColors(containerColor = WarningYellow),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(text = "⚡ ", fontSize = 14.sp)
-                                    Text(
-                                        text = "Scan URL",
-                                        color = DarkNavyStart,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ScanOptionSelectionCard(
+                        title = "AI Assistant",
+                        subtitle = "Ask questions, verify context, and converse with TruthLens AI.",
+                        badgeText = "LOCAL AI CHAT",
+                        badgeColor = TealBright,
+                        iconEmoji = "🤖",
+                        iconBgColor = Color(0x2610B981),
+                        onClick = onAiAssistantCardClick
+                    )
                 }
 
                 // Security & Privacy Card
                 item {
                     Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = cardBg),
+                        border = BorderStroke(1.dp, cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -703,15 +202,15 @@ fun ScanScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Secure & Private",
-                                    color = Color.White,
+                                    text = "Independent & Private",
+                                    color = textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "All inputs are processed securely over encrypted connections.",
-                                    color = Color(0xFF94A3B8),
+                                    text = "Each tool runs independently using local TruthLens AI architecture.",
+                                    color = textSecondary,
                                     fontSize = 11.sp
                                 )
                             }
@@ -723,69 +222,112 @@ fun ScanScreen(
             }
 
             // Fixed Bottom Navigation Bar (Scan Tab Active)
-            Surface(
-                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-                color = Color(0xFF0F172A),
-                border = BorderStroke(1.dp, Color(0x3300E5FF)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp, horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceAround,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BottomNavItem(
-                        iconEmoji = "🏠",
-                        label = "Home",
-                        isSelected = false,
-                        onClick = { onTabSelected(0) }
-                    )
-                    BottomNavItem(
-                        iconEmoji = "🔍",
-                        label = "Scan",
-                        isSelected = true,
-                        onClick = { onTabSelected(1) }
-                    )
-                    BottomNavItem(
-                        iconEmoji = "💡",
-                        label = "Tips",
-                        isSelected = false,
-                        onClick = { onTabSelected(2) }
-                    )
-                    BottomNavItem(
-                        iconEmoji = "⏱️",
-                        label = "History",
-                        isSelected = false,
-                        onClick = { onTabSelected(3) }
-                    )
-                    BottomNavItem(
-                        iconEmoji = "👤",
-                        label = "Profile",
-                        isSelected = false,
-                        onClick = { onTabSelected(4) }
-                    )
-                }
-            }
+            TruthLensBottomNavBar(
+                selectedTabIndex = 1,
+                onTabSelected = onTabSelected
+            )
         }
     }
 }
 
-// Helper to create temporary image Uri for Camera TakePicture contract
-internal fun createTempImageUri(context: Context): Uri {
-    return try {
-        val tempFile = File.createTempFile("camera_photo_", ".jpg", context.cacheDir).apply {
-            createNewFile()
-            deleteOnExit()
+@Composable
+fun ScanOptionSelectionCard(
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    badgeColor: Color,
+    iconEmoji: String,
+    iconBgColor: Color,
+    isDark: Boolean = true,
+    onClick: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val cardBg = palette.cardBg
+    val textPrimary = palette.textPrimary
+    val textSecondary = palette.textSecondary
+
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(iconBgColor)
+                    ) {
+                        Text(text = iconEmoji, fontSize = 22.sp)
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = badgeColor.copy(alpha = 0.15f),
+                            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = badgeText,
+                                color = badgeColor,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = title,
+                            color = textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                // Arrow indicator circle
+                Surface(
+                    shape = CircleShape,
+                    color = badgeColor.copy(alpha = 0.15f),
+                    border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.4f)),
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "➔",
+                            color = badgeColor,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = subtitle,
+                color = textSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            tempFile
-        )
-    } catch (_: Exception) {
-        Uri.EMPTY
     }
 }
 

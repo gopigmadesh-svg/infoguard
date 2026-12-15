@@ -1,5 +1,7 @@
 package com.example.myapplication.ui
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -27,6 +29,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,7 +47,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.data.network.client.NetworkConfig
 import com.example.myapplication.data.network.model.AnalysisResultDto
+import com.example.myapplication.data.network.repository.ArticleRepository
+import com.example.myapplication.data.network.repository.SessionManager
+import com.example.myapplication.ui.theme.LocalAppPalette
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -60,7 +70,12 @@ fun ReportScreen(
     onDownloadClick: () -> Unit = {},
     onShareClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val sessionManager = remember { SessionManager(context) }
+    val articleRepo = remember { ArticleRepository() }
     val uriHandler = LocalUriHandler.current
+    val palette = LocalAppPalette.current
     val currentDateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
     val effectiveDate = analysisResult?.formattedDate ?: analysisResult?.timestamp ?: "Generated $currentDateStr"
     val isInsufficient = analysisResult?.isInsufficientEvidence == true ||
@@ -97,7 +112,9 @@ fun ReportScreen(
         Color(0xFFFBBF24)
     )
 
-    val metrics = if (!analysisResult?.metrics.isNullOrEmpty()) {
+    val metrics = if (isInsufficient) {
+        emptyList()
+    } else if (!analysisResult?.metrics.isNullOrEmpty()) {
         analysisResult!!.metrics.mapIndexed { index, m ->
             ReportMetric(
                 label = m.label,
@@ -120,7 +137,7 @@ fun ReportScreen(
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DarkNavyStart, DarkNavyEnd)
+                    colors = palette.bgColors
                 )
             )
     ) {
@@ -155,8 +172,8 @@ fun ReportScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x261E293B),
-                            border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                            color = palette.surfaceBtn,
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier
                                 .size(42.dp)
                                 .clickable { onBackClick() }
@@ -166,7 +183,7 @@ fun ReportScreen(
                                 modifier = Modifier.padding(10.dp)
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawBackArrowIcon(color = Color.White, strokeWidth = 3.5f)
+                                    drawBackArrowIcon(color = palette.textPrimary, strokeWidth = 3.5f)
                                 }
                             }
                         }
@@ -176,7 +193,7 @@ fun ReportScreen(
                         Column {
                             Text(
                                 text = "Fact-Check Report",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp
@@ -184,7 +201,7 @@ fun ReportScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = effectiveDate,
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -193,8 +210,8 @@ fun ReportScreen(
                     // Top-right share button
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .size(42.dp)
                             .clickable { onShareClick() }
@@ -213,8 +230,8 @@ fun ReportScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x401E293B)),
-                    border = BorderStroke(1.dp, Color(0x4D00E5FF)),
+                    colors = CardDefaults.cardColors(containerColor = palette.elevatedCardBg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -227,7 +244,7 @@ fun ReportScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "OVERALL ANALYSIS",
-                                color = TealBright,
+                                color = palette.accent,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.2.sp
@@ -237,7 +254,7 @@ fun ReportScreen(
 
                             Text(
                                 text = effectiveVerdict,
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
@@ -246,7 +263,7 @@ fun ReportScreen(
 
                             Text(
                                 text = "Evaluated across ${metrics.size} metrics",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 11.sp
                             )
                         }
@@ -295,7 +312,7 @@ fun ReportScreen(
                     }
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                         border = BorderStroke(1.dp, riskCardColor.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -313,14 +330,14 @@ fun ReportScreen(
                                 )
                                 Text(
                                     text = analysisResult?.riskLevel ?: "Evaluated",
-                                    color = Color.White,
+                                    color = palette.textPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
                             Text(
                                 text = analysisResult?.riskExplanation ?: "Evaluated against public news wires, registries, and fact-checking archives.",
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp
                             )
@@ -342,7 +359,7 @@ fun ReportScreen(
                             )
                             Text(
                                 text = "COMPOUND CLAIM DECOMPOSITION",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.2.sp
@@ -351,8 +368,8 @@ fun ReportScreen(
 
                         Card(
                             shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -388,7 +405,7 @@ fun ReportScreen(
                                         }
                                         Text(
                                             text = sc.statement,
-                                            color = Color.White,
+                                            color = palette.textPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             lineHeight = 16.sp
@@ -396,12 +413,12 @@ fun ReportScreen(
                                         if (sc.evidenceSources.isNotEmpty()) {
                                             Text(
                                                 text = "Sources: ${sc.evidenceSources.joinToString(", ")}",
-                                                color = Color(0xFF64748B),
+                                                color = palette.textSecondary,
                                                 fontSize = 10.sp
                                             )
                                         }
                                     }
-                                    HorizontalDivider(color = Color(0x1AFFFFFF))
+                                    HorizontalDivider(color = palette.divider)
                                 }
                             }
                         }
@@ -409,9 +426,10 @@ fun ReportScreen(
                 }
             }
 
-            // 3. Analysis Breakdown Metrics Chart Section
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 3. Analysis Breakdown Metrics Chart Section (hidden when evidence is insufficient)
+            if (!isInsufficient && metrics.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "•• ",
@@ -421,7 +439,7 @@ fun ReportScreen(
                         )
                         Text(
                             text = "ANALYSIS BREAKDOWN",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -430,8 +448,8 @@ fun ReportScreen(
 
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -446,7 +464,7 @@ fun ReportScreen(
                                     ) {
                                         Text(
                                             text = metric.label,
-                                            color = Color.White,
+                                            color = palette.textPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -467,13 +485,14 @@ fun ReportScreen(
                                             .height(5.dp)
                                             .clip(CircleShape),
                                         color = metric.barColor,
-                                        trackColor = Color(0x331E293B)
+                                        trackColor = palette.divider
                                     )
                                 }
                             }
                         }
                     }
                 }
+            }
             }
 
             // 4. AI Analysis Summary & Metadata Table
@@ -488,7 +507,7 @@ fun ReportScreen(
                         )
                         Text(
                             text = "AI ANALYSIS SUMMARY",
-                            color = Color.White,
+                            color = palette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -497,8 +516,8 @@ fun ReportScreen(
 
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -506,14 +525,14 @@ fun ReportScreen(
                         ) {
                             Text(
                                 text = effectiveSummary,
-                                color = Color(0xFF94A3B8),
+                                color = palette.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp
                             )
 
                             Spacer(modifier = Modifier.height(16.dp))
 
-                            HorizontalDivider(color = Color(0x1AFFFFFF))
+                            HorizontalDivider(color = palette.divider)
 
                             Spacer(modifier = Modifier.height(14.dp))
 
@@ -545,18 +564,18 @@ fun ReportScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text = "•• ", color = HighTrustGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(text = "SUPPORTING EVIDENCE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                            Text(text = "SUPPORTING EVIDENCE", color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                         }
                         Card(
                             shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                             border = BorderStroke(1.dp, HighTrustGreen.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Text(
                                     text = suppEv,
-                                    color = Color(0xFFCBD5E1),
+                                    color = palette.textPrimary,
                                     fontSize = 12.sp,
                                     lineHeight = 18.sp
                                 )
@@ -573,18 +592,18 @@ fun ReportScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text = "•• ", color = CoralWarningRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(text = "CONTRADICTING EVIDENCE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                            Text(text = "CONTRADICTING EVIDENCE", color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                         }
                         Card(
                             shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                             border = BorderStroke(1.dp, CoralWarningRed.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Text(
                                     text = contraEv,
-                                    color = Color(0xFFCBD5E1),
+                                    color = palette.textPrimary,
                                     fontSize = 12.sp,
                                     lineHeight = 18.sp
                                 )
@@ -601,12 +620,12 @@ fun ReportScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text = "•• ", color = TealBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(text = "REFERENCED SOURCES", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                            Text(text = "REFERENCED SOURCES", color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                         }
                         Card(
                             shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
+                            border = BorderStroke(1.dp, palette.cardBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -618,15 +637,21 @@ fun ReportScreen(
                                     val badgeColor = if (isContra) CoralWarningRed else HighTrustGreen
                                     val badgeText = if (isContra) "CONTRADICTS" else "SUPPORTS"
 
+                                    val targetUrl = source.url ?: source.domain
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = Color(0x261E293B),
-                                        border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                                        color = palette.surfaceBtn,
+                                        border = BorderStroke(1.dp, palette.cardBorder),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
-                                                if (!source.url.isNullOrBlank()) {
-                                                    try { uriHandler.openUri(source.url) } catch (_: Exception) {}
+                                                if (!targetUrl.isNullOrBlank()) {
+                                                    val formattedUrl = when {
+                                                        targetUrl.startsWith("http://", ignoreCase = true) || targetUrl.startsWith("https://", ignoreCase = true) -> targetUrl
+                                                        targetUrl.startsWith("uploads/", ignoreCase = true) -> NetworkConfig.currentBaseUrl + targetUrl
+                                                        else -> "https://$targetUrl"
+                                                    }
+                                                    try { uriHandler.openUri(formattedUrl) } catch (_: Exception) {}
                                                 }
                                             }
                                     ) {
@@ -638,7 +663,7 @@ fun ReportScreen(
                                             ) {
                                                 Text(
                                                     text = source.name,
-                                                    color = Color.White,
+                                                    color = palette.textPrimary,
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -660,7 +685,7 @@ fun ReportScreen(
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 Text(
                                                     text = "Date: ${source.publishedDate}",
-                                                    color = Color(0xFF94A3B8),
+                                                    color = palette.textSecondary,
                                                     fontSize = 10.sp
                                                 )
                                             }
@@ -668,7 +693,7 @@ fun ReportScreen(
                                                 Spacer(modifier = Modifier.height(4.dp))
                                                 Text(
                                                     text = source.details,
-                                                    color = Color(0xFFCBD5E1),
+                                                    color = palette.textSecondary,
                                                     fontSize = 11.sp,
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
@@ -678,7 +703,7 @@ fun ReportScreen(
                                                 Spacer(modifier = Modifier.height(4.dp))
                                                 Text(
                                                     text = "🔗 " + (source.domain ?: source.url),
-                                                    color = CyanAccent,
+                                                    color = palette.accentSecondary,
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Medium
                                                 )
@@ -699,18 +724,18 @@ fun ReportScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text = "•• ", color = Color(0xFFA78BFA), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(text = "VERIFICATION LIMITATIONS", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                            Text(text = "VERIFICATION LIMITATIONS", color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                         }
                         Card(
                             shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                            colors = CardDefaults.cardColors(containerColor = palette.cardBg),
                             border = BorderStroke(1.dp, Color(0x33A78BFA)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Text(
                                     text = limitations,
-                                    color = Color(0xFFCBD5E1),
+                                    color = palette.textPrimary,
                                     fontSize = 12.sp,
                                     lineHeight = 18.sp
                                 )
@@ -727,18 +752,39 @@ fun ReportScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Button(
-                        onClick = onDownloadClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealBright),
+                        onClick = {
+                            val uid = sessionManager.currentUserId
+                            if (uid > 0 && analysisResult != null) {
+                                coroutineScope.launch {
+                                    val res = articleRepo.saveArticle(
+                                        userId = uid,
+                                        title = if (isInsufficient) "$effectiveTitle (Unverified / N/A)" else effectiveTitle,
+                                        summary = effectiveSummary,
+                                        source = effectiveDomain,
+                                        url = analysisResult.supportingSources.firstOrNull()?.url
+                                            ?: analysisResult.contradictingSources.firstOrNull()?.url,
+                                        trustScore = if (isInsufficient) 0 else effectiveScore
+                                    )
+                                    res.onSuccess {
+                                        Toast.makeText(context, "Saved to your bookmarked reports!", Toast.LENGTH_SHORT).show()
+                                    }
+                                    onDownloadClick()
+                                }
+                            } else {
+                                onDownloadClick()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = "📥 ", fontSize = 14.sp)
+                            Text(text = "🔖 ", fontSize = 14.sp)
                             Text(
-                                text = "Download",
-                                color = DarkNavyStart,
+                                text = "Save Report",
+                                color = palette.onAccent,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -747,12 +793,23 @@ fun ReportScreen(
 
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0x261E293B),
-                        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                        color = palette.surfaceBtn,
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp)
-                            .clickable { onShareClick() }
+                            .clickable {
+                                val scoreLabel = if (isInsufficient) "N/A" else "$effectiveScore%"
+                                val shareBody = "TruthLens Fact-Check Report\nClaim: $effectiveTitle\nVerdict: $effectiveVerdict\nTrust Score: $scoreLabel\nSummary: $effectiveSummary"
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, shareBody)
+                                }
+                                try {
+                                    context.startActivity(Intent.createChooser(shareIntent, "Share TruthLens Report"))
+                                } catch (_: Exception) {}
+                                onShareClick()
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -762,7 +819,7 @@ fun ReportScreen(
                             Text(text = "📲 ", fontSize = 14.sp)
                             Text(
                                 text = "Share",
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -775,7 +832,7 @@ fun ReportScreen(
             item {
                 Text(
                     text = "Fact-check report generated for personal information use only.",
-                    color = Color(0xFF64748B),
+                    color = palette.textSecondary,
                     fontSize = 10.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
@@ -787,6 +844,7 @@ fun ReportScreen(
 
 @Composable
 fun ReportMetaRow(label: String, value: String) {
+    val palette = LocalAppPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -794,13 +852,13 @@ fun ReportMetaRow(label: String, value: String) {
     ) {
         Text(
             text = label,
-            color = Color(0xFF64748B),
+            color = palette.textSecondary,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium
         )
         Text(
             text = value,
-            color = Color.White,
+            color = palette.textPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold
         )

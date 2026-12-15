@@ -39,21 +39,21 @@ object ApiConnectionTester {
         val baseUrl = NetworkConfig.currentBaseUrl
         Log.d(TAG, "Starting TruthLens API connection diagnostic against $baseUrl")
 
-        // 1. Health / Setup Check
+        // 1. Health Check (works over USB 127.0.0.1, Wi-Fi LAN, and Emulator 10.0.2.2)
         try {
-            val setupResp = DirectApiClient.getJson<Any>("setup_database.php")
+            val healthResp = DirectApiClient.getJson<Any>("health.php")
             steps.add(
                 StepResult(
-                    stepName = "1. Backend Health & Database Check",
-                    success = setupResp.success,
-                    message = setupResp.message,
-                    details = "Resolved URL: ${DirectApiClient.resolveUrl("setup_database.php")}"
+                    stepName = "1. Backend Health Check",
+                    success = healthResp.success,
+                    message = healthResp.message,
+                    details = "Resolved URL: ${DirectApiClient.resolveUrl("health.php")}"
                 )
             )
         } catch (e: Exception) {
             steps.add(
                 StepResult(
-                    stepName = "1. Backend Health & Database Check",
+                    stepName = "1. Backend Health Check",
                     success = false,
                     message = "Connection failed: ${e.message}",
                     details = "Ensure XAMPP Apache and MySQL are running."
@@ -67,10 +67,8 @@ object ApiConnectionTester {
         var createdUserId = 1
 
         try {
-            val signUpResp = try {
-                RetrofitClient.apiService.signUp(SignUpRequest(name = "Test Auditor", email = testEmail, password = testPassword))
-            } catch (e: Exception) {
-                DirectApiClient.postJson<UserDto?>("auth/signup.php", SignUpRequest("Test Auditor", testEmail, testPassword))
+            val signUpResp = RetrofitClient.executeApiCall {
+                it.signUp(SignUpRequest(name = "Test Auditor", email = testEmail, password = testPassword))
             }
 
             steps.add(
@@ -84,6 +82,9 @@ object ApiConnectionTester {
             if (signUpResp.data?.id != null) {
                 createdUserId = signUpResp.data.id
             }
+            if (!signUpResp.data?.token.isNullOrEmpty()) {
+                NetworkConfig.currentAuthToken = signUpResp.data?.token
+            }
         } catch (e: Exception) {
             steps.add(
                 StepResult(
@@ -96,10 +97,12 @@ object ApiConnectionTester {
 
         // 3. Test Login
         try {
-            val loginResp = try {
-                RetrofitClient.apiService.login(LoginRequest(email = testEmail, password = testPassword))
-            } catch (e: Exception) {
-                DirectApiClient.postJson<UserDto>("auth/login.php", LoginRequest(testEmail, testPassword))
+            val loginResp = RetrofitClient.executeApiCall {
+                it.login(LoginRequest(email = testEmail, password = testPassword))
+            }
+
+            if (!loginResp.data?.token.isNullOrEmpty()) {
+                NetworkConfig.currentAuthToken = loginResp.data?.token
             }
 
             steps.add(
@@ -123,14 +126,9 @@ object ApiConnectionTester {
         // 4. Test Claim Analysis
         try {
             val sampleClaim = "Breakthrough study published by global health researchers."
-            val analysisResp = try {
-                RetrofitClient.apiService.analyzeClaim(
+            val analysisResp = RetrofitClient.executeApiCall {
+                it.analyzeClaim(
                     AnalyzeClaimRequest(userId = createdUserId, content = sampleClaim, scanType = "news")
-                )
-            } catch (e: Exception) {
-                DirectApiClient.postJson<AnalysisResultDto>(
-                    "analysis/analyze_claim.php",
-                    AnalyzeClaimRequest(createdUserId, sampleClaim, "news")
                 )
             }
 
