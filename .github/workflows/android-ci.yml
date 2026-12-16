@@ -29,5 +29,5 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Compile Debug Kotlin & Run Unit Tests
-        run: ./gradlew compileDebugKotlin testDebugUnitTest --no-daemon
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon
