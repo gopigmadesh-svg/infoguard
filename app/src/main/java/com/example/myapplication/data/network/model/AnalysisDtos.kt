@@ -154,6 +154,9 @@ data class AnalysisResultDto(
     @SerializedName("classification")
     val classification: String? = null,
 
+    @SerializedName("ml_classification")
+    val mlClassification: String? = null,
+
     @SerializedName("is_ai_generated")
     val isAiGenerated: Boolean = false,
 
@@ -242,6 +245,60 @@ data class AnalysisResultDto(
         return originalExplanation?.trim()?.takeIf { it.isNotEmpty() }
             ?: riskAssessment?.trim()?.takeIf { it.isNotEmpty() }
             ?: summary.trim()
+    }
+
+    fun buildTrustScoreSubExplanation(): String {
+        val unit = when (scanType.lowercase()) {
+            "url" -> "webpage"
+            "image" -> "image"
+            else -> "claim"
+        }
+        val kind = resolveVerdictKind()
+        val score = trustScore
+        val supName = supportingSources.firstOrNull()?.name?.trim()?.takeIf { it.isNotEmpty() }
+        val conName = contradictingSources.firstOrNull()?.name?.trim()?.takeIf { it.isNotEmpty() }
+        val mlNote = mlClassification?.trim()?.uppercase()?.takeIf { it == "REAL" || it == "FAKE" }
+
+        return when (kind) {
+            ResolvedVerdictKind.SYNTHETIC_MEDIA -> {
+                val scorePart = score?.let { " ($it%)" }.orEmpty()
+                "Synthetic or AI-generated media signals were detected$scorePart; treat this media as unauthentic."
+            }
+            ResolvedVerdictKind.INSUFFICIENT -> {
+                when (unit) {
+                    "webpage" -> "Not enough reliable external evidence is available to confidently verify this webpage."
+                    "image" -> "Not enough reliable evidence or verifiable text is available to confirm this image."
+                    else -> "Not enough reliable evidence is available to confidently verify this claim."
+                }
+            }
+            ResolvedVerdictKind.FALSE -> {
+                val sourcePart = conName?.let { " and contradicted by $it" }.orEmpty()
+                "The available evidence does not support this $unit$sourcePart."
+            }
+            ResolvedVerdictKind.MISLEADING -> {
+                "Some parts of this $unit are supported, but certain details are contradicted or need further verification."
+            }
+            ResolvedVerdictKind.TRUE -> {
+                val s = score ?: 0
+                when {
+                    s >= 70 -> {
+                        val srcSuffix = when {
+                            supportingSources.size > 1 && supName != null -> " ($supName and ${supportingSources.size - 1} more)"
+                            supName != null -> " ($supName)"
+                            else -> ""
+                        }
+                        "This $unit is supported by the available evidence and verified sources$srcSuffix."
+                    }
+                    s >= 40 -> {
+                        "Some parts of this $unit are supported, but certain details need further verification."
+                    }
+                    else -> {
+                        val mlSuffix = if (mlNote != null) " (ML style: $mlNote)" else ""
+                        "The available evidence does not sufficiently support this $unit$mlSuffix."
+                    }
+                }
+            }
+        }
     }
 
     fun isSyntheticMedia(): Boolean {

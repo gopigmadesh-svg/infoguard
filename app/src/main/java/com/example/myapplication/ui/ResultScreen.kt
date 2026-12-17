@@ -298,7 +298,11 @@ fun ResultScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
+                            ) {
                                 Text(
                                     text = if (isInsufficient) "N/A" else "$effectiveScore%",
                                     color = palette.textPrimary,
@@ -310,6 +314,15 @@ fun ResultScreen(
                                     color = palette.textSecondary,
                                     fontSize = 11.sp
                                 )
+                                if (analysisResult != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = analysisResult.buildTrustScoreSubExplanation(),
+                                        color = palette.textSecondary,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp
+                                    )
+                                }
                             }
 
                             // Circular Progress Arc Ring

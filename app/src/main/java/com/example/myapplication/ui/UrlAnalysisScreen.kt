@@ -328,20 +328,31 @@ fun UrlAnalysisScreen(
 
                         if (isAnalyzed) {
                             Spacer(modifier = Modifier.width(10.dp))
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = scoreColor.copy(alpha = 0.18f),
-                                border = BorderStroke(1.dp, scoreColor.copy(alpha = 0.5f))
-                            ) {
-                                Text(
-                                    text = scoreText,
-                                    color = scoreColor,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                            Column(horizontalAlignment = Alignment.End) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = scoreColor.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, scoreColor.copy(alpha = 0.5f))
+                                ) {
+                                    Text(
+                                        text = scoreText,
+                                        color = scoreColor,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
                         }
+                    }
+                    if (isAnalyzed && analysisResult != null) {
+                        Text(
+                            text = analysisResult.buildTrustScoreSubExplanation(),
+                            color = palette.textSecondary,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
+                        )
                     }
                 }
             }

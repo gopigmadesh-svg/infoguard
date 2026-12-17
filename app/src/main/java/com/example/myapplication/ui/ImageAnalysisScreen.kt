@@ -334,7 +334,11 @@ fun ImageAnalysisScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
                             Text(
                                 text = "Credibility Score",
                                 color = palette.textSecondary,
@@ -357,6 +361,15 @@ fun ImageAnalysisScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
+                            }
+                            if (isAnalyzed && analysisResult != null) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = analysisResult.buildTrustScoreSubExplanation(),
+                                    color = palette.textSecondary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
                             }
                         }
 
